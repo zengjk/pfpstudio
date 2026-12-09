@@ -1,5 +1,7 @@
 import { layer, type PortraitAssets } from '../render/canvas.ts';
 import { fitMattingInput, matteRGBA, normalizeRGB } from './pixels.ts';
+import faceModel from './face-model.json';
+import { planarBgr } from './face.ts';
 import { selectedModel } from './selected-model.ts';
 import type { Request, Response } from './worker.ts';
 
@@ -12,7 +14,7 @@ export class ModnetProvider implements MattingProvider {
   private pending: Promise<unknown> = Promise.resolve();
 
   private run(request: Request, signal: AbortSignal) {
-    return new Promise<Extract<Response, { kind: 'success' }>>((resolve, reject) => {
+    return new Promise<Exclude<Response, { kind: 'error' }>>((resolve, reject) => {
       signal.throwIfAborted();
       const worker = this.worker ??= new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
       const cleanup = () => {
@@ -32,7 +34,7 @@ export class ModnetProvider implements MattingProvider {
       const fail = () => stop(new Error('The local matting worker stopped. Retry or refine the mask by hand.'));
       const reply = ({ data }: MessageEvent<Response>) => {
         cleanup();
-        if (data.kind === 'success') resolve(data);
+        if (data.kind !== 'error') resolve(data);
         else reject(new Error(data.message));
       };
       const deadline = window.setTimeout(() => {
@@ -61,7 +63,9 @@ export class ModnetProvider implements MattingProvider {
       input.drawImage(image.source, fit.x, fit.y, fit.width, fit.height);
       const rgb = normalizeRGB(input.getImageData(0, 0, size, size).data);
       const modelUrl = new URL(`${import.meta.env.BASE_URL}models/${selectedModel.filename}`, document.baseURI).href;
-      const { width, height, alpha } = await this.run({ modelUrl, size, rgb }, signal);
+      const result = await this.run({ modelUrl, size, rgb }, signal);
+      if (result.kind !== 'success') throw new Error('Unexpected matting response.');
+      const { width, height, alpha } = result;
       signal.throwIfAborted();
       const mask = layer(width, height);
       const pixels = mask.createImageData(width, height);
@@ -71,6 +75,31 @@ export class ModnetProvider implements MattingProvider {
       cropped.drawImage(mask.canvas, fit.x * width / size, fit.y * height / size,
         fit.width * width / size, fit.height * height / size, 0, 0, fit.width, fit.height);
       return cropped.canvas;
+    });
+    this.pending = job.catch(() => undefined);
+    return job;
+  }
+
+  detectFace(image: PortraitAssets, signal: AbortSignal) {
+    const job = this.pending.then(async () => {
+      signal.throwIfAborted();
+      const size = 320;
+      const input = layer(size, size);
+      const fit = fitMattingInput(image.width, image.height, size);
+      input.drawImage(image.source, fit.x, fit.y, fit.width, fit.height);
+      const rgb = planarBgr(input.getImageData(0, 0, size, size).data);
+      const modelUrl = new URL(`${import.meta.env.BASE_URL}models/${faceModel.filename}`, document.baseURI).href;
+      const result = await this.run({ mode: 'face', modelUrl, size, rgb }, signal);
+      if (result.kind !== 'face') throw new Error('Unexpected face response.');
+      if (!result.bounds) return undefined;
+      const normalize = (coordinate: number, offset: number, length: number) =>
+        Math.max(0, Math.min(1, (coordinate * size - offset) / length));
+      const { left, top, right, bottom } = result.bounds;
+      const bounds = {
+        left: normalize(left, fit.x, fit.width), top: normalize(top, fit.y, fit.height),
+        right: normalize(right, fit.x, fit.width), bottom: normalize(bottom, fit.y, fit.height),
+      };
+      return bounds.right > bounds.left && bounds.bottom > bounds.top ? bounds : undefined;
     });
     this.pending = job.catch(() => undefined);
     return job;

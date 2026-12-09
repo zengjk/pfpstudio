@@ -20,7 +20,7 @@ The Playwright workflow is configured for Chromium, Firefox, WebKit, an emulated
 
 ## P1 coverage
 
-Portable ZIP projects, template batch export and the offline shell are implemented and awaiting browser verification. Automatic face positioning remain open.
+Portable ZIP projects, template batch export and the offline shell are implemented and awaiting browser verification. Optional automatic face positioning uses the YuNet detector described below.
 
 ## Renderer measurements
 
@@ -70,7 +70,7 @@ Connected-subject selection keeps one separate region of the automatic matte and
 
 HEIC import uses native decoding when available, with an image-element fallback. It does not bundle an HEVC decoder. Header bounds are tested, but real Safari and iPhone decoding remain unverified. [WebKit HEIC support](https://webkit.org/blog/14445/webkit-features-in-safari-17-0/)
 
-**Fit visible portrait** estimates a centered crop from the editable matte without additional inference. The current framing control uses alpha bounds. Face-aware positioning remains open because native browser face detection is experimental and we have no tested local face detector. [Browser API availability](https://developer.chrome.com/docs/capabilities/shape-detection#current_status)
+**Fit visible portrait** estimates a centered crop from the editable matte without additional inference. **Fit face** runs a separate local detector on demand and applies an undoable position and scale.
 
 Set `PFP_GROUND_TRUTH` to a directory of opaque grayscale reference mattes with matching portrait basenames and aspect ratios. The benchmark then reports alpha MAE, foreground IoU, and MAE on soft reference edges in the rendered image area. Set `PFP_BENCHMARK_PREVIEWS=1` to retain alpha preview images in the local Playwright report for visual review.
 
@@ -92,7 +92,7 @@ The [twelve-template gallery](template-gallery-render.png) was rendered using th
 
 ## Offline face-framing feasibility
 
-An independently recovered ONNX Runtime Web 1.26.0 WASM bundle ran the OpenCV YuNet face detector on the downloaded public-domain astronaut fixture in Node, with one WASM thread. Initialization took 463 ms and a 320 × 320 inference took 76 ms. The highest-scoring face had a score of 0.937 and a 55.8 × 69.1 px box centered over the upper portion of the input. The tested model SHA-256 was `ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0`. This exercises a potential face-framing dependency. The editor continues to use matte-based framing, and this experiment does not verify the pinned 1.22.0 runtime or real MODNet matting. [YuNet model source](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) · [Recovered runtime distribution](https://github.com/pascal-gujer/facetrace-standalone)
+An independently recovered ONNX Runtime Web 1.26.0 WASM bundle ran the OpenCV YuNet face detector on the downloaded public-domain astronaut fixture in Node, with one WASM thread. Initialization took 463 ms and a 320 × 320 inference took 76 ms. The highest-scoring face had a score of 0.937 and a 55.8 × 69.1 px box centered over the upper portion of the input. The tested model SHA-256 was `ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0`. Install the optional MIT-licensed model with `npm run models:download -- face`. The browser loads it only when the user selects **Fit face**. The pinned 1.22.0 runtime and browser worker path remain unverified. [YuNet model source](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) · [Recovered runtime distribution](https://github.com/pascal-gujer/facetrace-standalone)
 
 ## Verified FP32 MODNet weights and offline inference
 

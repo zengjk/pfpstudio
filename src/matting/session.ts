@@ -4,31 +4,54 @@ import wasmModule from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd-th
 
 import { selectedModel } from './selected-model.ts';
 import { modelMatchesHash } from './integrity.ts';
-
+import faceModel from './face-model.json';
+import { primaryFace } from './face.ts';
 import { inferMatte } from './inference.ts';
 
-let session: Promise<InferenceSession> | undefined;
+const sessions = new Map<string, Promise<InferenceSession>>();
 
-function initialize(modelUrl: string) {
-  session ??= (async () => {
+function initialize(modelUrl: string, sha256: string, label: string) {
+  const existing = sessions.get(modelUrl);
+  if (existing) return existing;
+  const loading = (async () => {
     env.wasm.numThreads = 1;
     env.wasm.wasmPaths = { wasm: wasmBinary, mjs: wasmModule };
     const response = await fetch(modelUrl, { mode: 'same-origin' });
-    if (!response.ok) throw new Error('MODNet model unavailable. Run npm run models:download.');
+    if (!response.ok) throw new Error(`${label} model unavailable. Check the local model installation and retry.`);
     const bytes = await response.arrayBuffer();
     const subtle = globalThis.crypto?.subtle;
-    if (subtle && !await modelMatchesHash(bytes, selectedModel.sha256, subtle)) {
-      throw new Error('MODNet integrity check failed. Reinstall the model and reload.');
+    if (subtle && !await modelMatchesHash(bytes, sha256, subtle)) {
+      throw new Error(`${label} integrity check failed. Reinstall the model and reload.`);
     }
     return InferenceSession.create(bytes, { executionProviders: ['wasm'] });
   })().catch((error: unknown) => {
-    session = undefined;
+    sessions.delete(modelUrl);
     throw error;
   });
-  return session;
+  sessions.set(modelUrl, loading);
+  return loading;
 }
 
 export async function runMatting(modelUrl: string, size: number, rgb: Float32Array) {
-  const model = await initialize(modelUrl);
+  const model = await initialize(modelUrl, selectedModel.sha256, 'MODNet');
   return inferMatte(model, new Tensor('float32', rgb, [1, 3, size, size]));
+}
+
+export async function runFaceDetection(modelUrl: string, size: number, rgb: Float32Array) {
+  const model = await initialize(modelUrl, faceModel.sha256, 'YuNet');
+  const input = new Tensor('float32', rgb, [1, 3, size, size]);
+  try {
+    const outputs = await model.run({ [model.inputNames[0]]: input });
+    try {
+      return primaryFace(name => {
+        const data = outputs[name]?.data;
+        if (!(data instanceof Float32Array)) throw new Error('Unexpected YuNet output.');
+        return data;
+      }, size);
+    } finally {
+      for (const output of Object.values(outputs)) output.dispose();
+    }
+  } finally {
+    input.dispose();
+  }
 }

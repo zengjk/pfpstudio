@@ -28,6 +28,7 @@ export function alphaBounds(image: ImageData): Bounds | undefined {
 
 export function fitPortrait(
   bounds: Bounds, subject: Design['subject'], aspectRatio: number, imageWidth: number, imageHeight: number,
+  coverage = .84, targetY = .5,
 ) {
   const longest = Math.max(imageWidth, imageHeight);
   const width = imageWidth / longest;
@@ -41,12 +42,12 @@ export function fitPortrait(
   const bh = (bounds.bottom - bounds.top) * height;
   const extentX = Math.abs(cos) * bw + Math.abs(sin) * bh;
   const extentY = Math.abs(sin) * bw + Math.abs(cos) * bh;
-  const scale = Math.max(.1, Math.min(4, .84 * Math.min(fitWidth / extentX, fitHeight / extentY)));
+  const scale = Math.max(.1, Math.min(4, coverage * Math.min(fitWidth / extentX, fitHeight / extentY)));
   const centerX = ((bounds.left + bounds.right) / 2 - .5) * width * (subject.flipX ? -1 : 1);
   const centerY = ((bounds.top + bounds.bottom) / 2 - .5) * height * (subject.flipY ? -1 : 1);
   return {
     scale,
     x: Math.max(-1, Math.min(2, .5 - (centerX * cos - centerY * sin) * scale / fitWidth)),
-    y: Math.max(-1, Math.min(2, .5 - (centerX * sin + centerY * cos) * scale / fitHeight)),
+    y: Math.max(-1, Math.min(2, targetY - (centerX * sin + centerY * cos) * scale / fitHeight)),
   };
 }

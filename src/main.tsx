@@ -38,6 +38,8 @@ function App() {
   const [brushSoftness, setBrushSoftness] = useState(.4);
   const [draft, setDraft] = useState<Stroke | null>(null);
   const activeStroke = useRef<{ pointer: number; stroke: Stroke } | null>(null);
+  const [fittingFace, setFittingFace] = useState(false);
+  const faceRequest = useRef<AbortController | null>(null);
   const [assets, setAssets] = useState<PortraitAssets>(sample);
   const [tool, setTool] = useState<Tool>('Photo');
   const [status, setStatus] = useState<MatteStatus>('idle');
@@ -65,6 +67,8 @@ function App() {
   const preview = useRef<HTMLCanvasElement>(null);
   const generation = useRef<AbortController | null>(null);
   const editedAssets = useMemo(() => refinedAssets(assets, refinement, draft), [assets, refinement, draft]);
+
+  useEffect(() => () => faceRequest.current?.abort(), [assets.source]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -237,6 +241,7 @@ function App() {
   }
 
   async function importPhoto(file: File) {
+    faceRequest.current?.abort();
     generation.current?.abort();
     const request = new AbortController();
     generation.current = request;
@@ -331,6 +336,35 @@ function App() {
     }
   }
 
+  async function frameFace() {
+    if (faceRequest.current) return;
+    const request = new AbortController();
+    faceRequest.current = request;
+    setFittingFace(true);
+    setMessage('');
+    try {
+      const { modnet } = await import('./matting/instance.ts');
+      const bounds = await modnet.detectFace(assets, request.signal);
+      if (request.signal.aborted) return;
+      if (!bounds) {
+        setMessage('No face was found. Try Fit visible portrait.');
+        return;
+      }
+      setDesign(value => ({
+        ...value,
+        subject: { ...value.subject, ...fitPortrait(bounds, value.subject, value.aspectRatio, assets.width, assets.height, .32, .38) },
+      }));
+      setView('design');
+    } catch (error) {
+      if (!request.signal.aborted) setMessage(error instanceof Error ? error.message : 'Face detection failed.');
+    } finally {
+      if (faceRequest.current === request) {
+        faceRequest.current = null;
+        setFittingFace(false);
+      }
+    }
+  }
+
   function frameVisiblePortrait() {
     const ratio = 256 / Math.max(editedAssets.width, editedAssets.height);
     const width = Math.max(1, Math.round(editedAssets.width * ratio));
@@ -376,6 +410,7 @@ function App() {
   }
 
   async function openProjectFile(file: File) {
+    faceRequest.current?.abort();
     backgroundRequest.current?.abort();
     generation.current?.abort();
     const request = new AbortController();
@@ -572,6 +607,7 @@ function App() {
           <button onClick={() => subject({ flipX: !design.subject.flipX })}>Flip horizontal</button>
           <button onClick={() => subject({ flipY: !design.subject.flipY })}>Flip vertical</button>
           <label><input type="checkbox" checked={snap} onChange={event => setSnap(event.target.checked)} /> Snap to center and shape bounds</label>
+          <button disabled={fittingFace || status === 'loading'} onClick={() => void frameFace()}>{fittingFace ? 'Finding face…' : 'Fit face'}</button>
           <button onClick={frameVisiblePortrait}>Fit visible portrait</button>
           <button onClick={() => subject({ x: .5, y: .5 })}>Center</button>
           <button onClick={() => subject({ x: .5 })}>Center horizontally</button>

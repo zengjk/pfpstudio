@@ -1,11 +1,13 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
+import faceModel from '../src/matting/face-model.json' with { type: 'json' };
 import manifest from '../src/matting/model.json' with { type: 'json' };
 import { installModelArtifact, modelDigest } from './model-artifact.mjs';
 
 const [variant = 'fp32', localFile] = process.argv.slice(2);
-if (variant !== 'fp32' && variant !== 'quantized') throw new Error('Choose fp32 or quantized.');
-const model = variant === 'quantized' ? manifest.quantized : manifest;
+const models = { fp32: manifest, quantized: manifest.quantized, face: faceModel };
+if (!Object.hasOwn(models, variant)) throw new Error('Choose fp32, quantized or face.');
+const model = models[variant];
 const target = new URL(`../public/models/${model.filename}`, import.meta.url);
 
 if (!localFile && await modelDigest(target).catch(error => {

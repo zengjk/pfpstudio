@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
+import faceModel from '../src/matting/face-model.json' with { type: 'json' };
 import manifest from '../src/matting/model.json' with { type: 'json' };
 
 async function files(root, directory) {
@@ -18,9 +19,9 @@ export async function buildOffline(root = 'dist') {
   for (const filename of all) {
     hash.update(filename);
     const bytes = await readFile(join(root, filename));
-    const model = [manifest, manifest.quantized].find(entry => filename === `models/${entry.filename}`);
+    const model = [manifest, manifest.quantized, faceModel].find(entry => filename === `models/${entry.filename}`);
     if (model && createHash('sha256').update(bytes).digest('hex') !== model.sha256) {
-      throw new Error('MODNet integrity check failed. Run npm run models:download before building.');
+      throw new Error(`Integrity check failed for ${model.filename}. Reinstall the model before building.`);
     }
     hash.update(bytes);
   }

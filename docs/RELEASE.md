@@ -103,3 +103,15 @@ Two runs gave 0.54–0.85 s session initialization and 2.18–2.50 s per 512 × 
 The worker and the offline smoke run now share the same inference and tensor cleanup function. Running that function against the pinned FP32 weights with the recovered 1.26.0 backend produced the same pixel counts in 2.11–2.29 s per inference. Tests also cover copying output before disposal and disposing tensors when result validation fails.
 
 A ten-cutout repeat of the same public image through one 1.26.0 WASM session took 2.15–2.29 s per inference. All ten alpha planes had the same SHA-256. Process RSS was 399–400 MiB after each inference, with a 400 MiB peak. This includes Node, the recovered WASM runtime and the CanvasKit fixture decoder. It checks repeated inference on one image and does not establish browser memory use, mobile compatibility or quality across a portrait corpus. The service-worker generator also accepted the verified model in a sample output directory and included it in the on-demand cache allowlist.
+
+### Aspect-ratio smoke test
+
+The same offline runtime exercised the app's aspect-preserving gray padding on three crops of the public portrait. Counts exclude the added padding. Each crop retained foreground, background and fractional alpha.
+
+| Input | Fitted area | Inference | Soft pixels |
+| --- | --- | --- | --- |
+| Square | 512 × 512 | 2.30 s | 9,388 |
+| Portrait crop | 384 × 512 | 2.25 s | 5,989 |
+| Landscape crop | 512 × 384 | 2.15 s | 4,585 |
+
+The three inputs share one subject. A representative corpus with authorized photographs and reference mattes is still needed to assess hair, clothing, occlusion and lighting. PPM-100 documents commercial-use permissions for its source photographs and a CC BY-NC-SA 4.0 license for its annotated mattes, so its masks have a different usage scope from the source photos. [PPM-100 license terms](https://github.com/ZHKKKe/PPM#license)

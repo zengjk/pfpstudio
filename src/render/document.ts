@@ -1,4 +1,5 @@
 import type { Detail } from './detail.ts';
+import type { TextureBlend } from './texture.ts';
 import type { Film } from './film.ts';
 
 export type RGB = readonly [number, number, number];
@@ -33,6 +34,14 @@ export const defaultPattern = {
   angle: 25,
 };
 
+export const defaultTexture = {
+  type: 'texture' as const,
+  color: '#e7cfa9',
+  strength: .25,
+  scale: .18,
+  blend: 'overlay' as TextureBlend,
+};
+
 export interface Design {
   schemaVersion: 1;
   name: string;
@@ -49,7 +58,7 @@ export interface Design {
     fill: { type: 'solid'; color: string; opacity?: number } |
       { type: 'linear'; angle: number; stops: Stop[] } |
       { type: 'radial'; x: number; y: number; radius: number; stops: Stop[] } |
-      typeof defaultPattern |
+      typeof defaultPattern | typeof defaultTexture |
       { type: 'transparent' };
   };
   subject: {

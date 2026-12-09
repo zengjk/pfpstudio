@@ -1,4 +1,5 @@
 import { applyDetail } from './detail.ts';
+import { texturePixels } from './texture.ts';
 import { applyFilm } from './film.ts';
 import { defaultGlow, defaultOffset, defaultOuterOutline, defaultShadow, isCustomPath, type Design } from './document.ts';
 import { adjustColor, clipCoverage, clippingPlane, mapDuotone, renderDimensions } from './pixels.ts';
@@ -76,6 +77,17 @@ function backgroundPaint(ctx: CanvasRenderingContext2D, background: Design['back
     const scale = fill.spacing * unit / tileSize;
     pattern.setTransform(new DOMMatrix().translate(cx, cy).rotate(fill.angle).scale(scale)
       .translate(-tileSize / 2, -tileSize / 2));
+    return pattern;
+  }
+  if (fill.type === 'texture') {
+    const size = 64;
+    const tile = layer(size, size);
+    const image = tile.createImageData(size, size);
+    image.data.set(texturePixels(size, fill.color, fill.strength, fill.blend));
+    tile.putImageData(image, 0, 0);
+    const pattern = ctx.createPattern(tile.canvas, 'repeat');
+    if (!pattern) return fill.color;
+    pattern.setTransform(new DOMMatrix().translate(cx, cy).scale(fill.scale * unit / size));
     return pattern;
   }
   let gradient: CanvasGradient;

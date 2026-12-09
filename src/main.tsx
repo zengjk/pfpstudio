@@ -45,6 +45,8 @@ function App() {
   const [customSize, setCustomSize] = useState(1536);
   const [exporting, setExporting] = useState(false);
   const exportRunning = useRef(false);
+  const retainedSource = useRef<ImageBitmap | null>(null);
+  const pendingClose = useRef<ImageBitmap | null>(null);
   const [quality, setQuality] = useState(.92);
   const [library, setLibrary] = useState(readLibrary);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -111,7 +113,9 @@ function App() {
   useEffect(() => {
     const source = assets.source;
     return () => {
-      if (source instanceof ImageBitmap) source.close();
+      if (!(source instanceof ImageBitmap)) return;
+      if (retainedSource.current === source) pendingClose.current = source;
+      else source.close();
     };
   }, [assets.source]);
 
@@ -346,6 +350,7 @@ function App() {
       return;
     }
     exportRunning.current = true;
+    if (editedAssets.source instanceof ImageBitmap) retainedSource.current = editedAssets.source;
     setExporting(true);
     try {
       if (mode === 'clipboard') {
@@ -371,6 +376,9 @@ function App() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not export the image.');
     } finally {
+      retainedSource.current = null;
+      pendingClose.current?.close();
+      pendingClose.current = null;
       exportRunning.current = false;
       setExporting(false);
     }

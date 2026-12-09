@@ -1,7 +1,10 @@
-import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, readdir } from 'node:fs/promises';
+import { basename, extname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
+import { scoreMatte } from '../matte-metrics.mjs';
+
+const groundTruth = process.env.PFP_GROUND_TRUTH;
 const corpus = process.env.PFP_PORTRAITS;
 
 test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ page }, info) => {
@@ -27,7 +30,8 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
     await expect(page.getByRole('status')).toHaveText('Cutout ready', { timeout: 35_000 });
     const elapsedMs = Math.round(performance.now() - start);
     await page.getByLabel('Preview', { exact: true }).selectOption('matte');
-    const counts = await page.locator('canvas[aria-label="Portrait preview"]').evaluate((canvas: HTMLCanvasElement) => {
+    const preview = page.locator('canvas[aria-label="Portrait preview"]');
+    const counts = await preview.evaluate((canvas: HTMLCanvasElement) => {
       const { width, height } = canvas;
       const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
       const counts = { foreground: 0, background: 0, soft: 0 };
@@ -40,7 +44,43 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
     });
     expect(counts.foreground, name).toBeGreaterThan(0);
     expect(counts.background, name).toBeGreaterThan(0);
-    report.push({ fixture: report.length + 1, elapsedMs, ...counts });
+    const reference = groundTruth ? await readFile(join(groundTruth, basename(name, extname(name)) + '.png')) : undefined;
+    let accuracy;
+    if (reference) {
+      const planes = await preview.evaluate(async (canvas: HTMLCanvasElement, encoded) => {
+        const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + encoded)).blob());
+        try {
+          const width = canvas.width;
+          const height = canvas.height;
+          const scale = Math.min(width / bitmap.width, height / bitmap.height);
+          const w = Math.round(bitmap.width * scale);
+          const h = Math.round(bitmap.height * scale);
+          const left = Math.floor((width - w) / 2);
+          const top = Math.floor((height - h) / 2);
+          const fixture = document.createElement('canvas');
+          fixture.width = w;
+          fixture.height = h;
+          const context = fixture.getContext('2d')!;
+          context.drawImage(bitmap, 0, 0, w, h);
+          const expected = context.getImageData(0, 0, w, h).data;
+          const actual = canvas.getContext('2d')!.getImageData(left, top, w, h).data;
+          const reference = [];
+          const predicted = [];
+          for (let i = 0; i < actual.length; i += 4) {
+            reference.push(expected[i]);
+            predicted.push(actual[i + 3]);
+          }
+          return { reference, predicted };
+        } finally {
+          bitmap.close();
+        }
+      }, reference.toString('base64'));
+      accuracy = scoreMatte(planes.predicted, planes.reference);
+    }
+    if (process.env.PFP_BENCHMARK_PREVIEWS === '1') {
+      await info.attach(`fixture-${report.length + 1}-alpha`, { body: await preview.screenshot(), contentType: 'image/png' });
+    }
+    report.push({ fixture: report.length + 1, elapsedMs, ...counts, accuracy });
   }
   expect(requests.filter(({ method, url }) => method !== 'GET' || new URL(url).origin !== 'http://127.0.0.1:4173')).toEqual([]);
   const artifact = process.env.VITE_PFP_MODEL === 'quantized' ? 'modnet-quantized.onnx' : 'modnet.onnx';

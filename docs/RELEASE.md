@@ -71,3 +71,5 @@ Connected-subject selection keeps one separate region of the automatic matte and
 HEIC import uses native decoding when available, with an image-element fallback. It does not bundle an HEVC decoder. Header bounds are tested, but real Safari and iPhone decoding remain unverified. [WebKit HEIC support](https://webkit.org/blog/14445/webkit-features-in-safari-17-0/)
 
 **Fit visible portrait** estimates a centered crop from the editable matte without additional inference. The current framing control uses alpha bounds. Face-aware positioning remains open because native browser face detection is experimental and we have no tested local face detector. [Browser API availability](https://developer.chrome.com/docs/capabilities/shape-detection#current_status)
+
+Set `PFP_GROUND_TRUTH` to a directory of opaque grayscale reference mattes with matching portrait basenames and aspect ratios. The benchmark then reports alpha MAE, foreground IoU, and MAE on soft reference edges in the rendered image area. Set `PFP_BENCHMARK_PREVIEWS=1` to retain alpha preview images in the local Playwright report for visual review.

@@ -64,3 +64,43 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
   expect(errors).toEqual([]);
   await info.attach('portrait-matting-timings.json', { body: JSON.stringify(report, null, 2), contentType: 'application/json' });
 });
+
+test.describe('request interception', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('cancel releases a stalled automatic cutout and permits retry', async ({ page }) => {
+    const model = '**/models/modnet.onnx';
+    let requestCount = 0;
+    let release: () => void = () => {};
+    const stalled = new Promise<void>(resolve => { release = resolve; });
+    await page.route(model, async route => {
+      requestCount++;
+      if (requestCount === 1) await stalled;
+      await route.abort().catch(() => {});
+    });
+    await page.goto('/');
+    const tools = page.getByRole('navigation', { name: 'Editor tools' });
+    await tools.getByRole('button', { name: 'Cutout' }).click();
+    const photo = await page.evaluate(() => {
+      const image = document.createElement('canvas');
+      image.width = 32;
+      image.height = 32;
+      const context = image.getContext('2d')!;
+      context.fillStyle = '#a89473';
+      context.fillRect(0, 0, image.width, image.height);
+      return image.toDataURL('image/png').split(',')[1];
+    });
+    await page.locator('input[accept*=jpeg]').setInputFiles({
+      name: 'opaque.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64'),
+    });
+    try {
+      await expect.poll(() => requestCount).toBe(1);
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await page.getByRole('button', { name: 'Run automatic cutout' }).click();
+      await expect.poll(() => requestCount).toBe(2);
+      await expect(page.getByRole('button', { name: 'Run automatic cutout' })).toBeEnabled();
+    } finally {
+      release();
+    }
+  });
+
+});

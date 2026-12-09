@@ -75,6 +75,8 @@ export function validRefinement(value: unknown): value is Refinement {
   if (!record(value) || !values(value, { feather: [0, .025], contraction: [0, .02] }) ||
       !Array.isArray(value.strokes) ||
       (value.base !== undefined && !['automatic', 'full', 'empty'].some(base => base === value.base))) return false;
+  if (value.selection !== undefined && (!record(value.selection) ||
+      !values(value.selection, { x: [0, 1], y: [0, 1] }))) return false;
   return value.strokes.every(stroke => record(stroke) && (stroke.mode === 'erase' || stroke.mode === 'restore') &&
     values(stroke, { radius: [.005, .15], softness: [0, 1] }) &&
     Array.isArray(stroke.points) &&

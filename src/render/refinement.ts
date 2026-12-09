@@ -1,4 +1,5 @@
 import { drawMatte, layer, type PortraitAssets } from './canvas.ts';
+import { selectSubject } from './subjects.ts';
 import { contractAlpha } from './morphology.ts';
 
 export interface Point {
@@ -17,6 +18,7 @@ export type BaseMatte = 'automatic' | 'full' | 'empty';
 
 export interface Refinement {
   base?: BaseMatte;
+  selection?: Point;
   strokes: readonly Stroke[];
   feather: number;
   contraction: number;
@@ -24,7 +26,7 @@ export interface Refinement {
 
 export const emptyRefinement: Refinement = { strokes: [], feather: 0, contraction: 0 };
 
-const committedMattes = new WeakMap<PortraitAssets, { base: BaseMatte; strokes: readonly Stroke[]; canvas: HTMLCanvasElement }>();
+const committedMattes = new WeakMap<PortraitAssets, { base: BaseMatte; selection?: Point; strokes: readonly Stroke[]; canvas: HTMLCanvasElement }>();
 
 function paintStroke(matte: CanvasRenderingContext2D, stroke: Stroke) {
   const { width, height } = matte.canvas;
@@ -61,9 +63,9 @@ function paintStroke(matte: CanvasRenderingContext2D, stroke: Stroke) {
   matte.globalCompositeOperation = 'source-over';
 }
 
-function committedMatte(assets: PortraitAssets, base: BaseMatte, strokes: readonly Stroke[], width: number, height: number) {
+function committedMatte(assets: PortraitAssets, base: BaseMatte, selection: Point | undefined, strokes: readonly Stroke[], width: number, height: number) {
   const cached = committedMattes.get(assets);
-  const sameBase = cached?.base === base ? cached : undefined;
+  const sameBase = cached?.base === base && cached?.selection === selection ? cached : undefined;
   if (sameBase?.strokes === strokes) return sameBase.canvas;
   const extendsCache = sameBase && sameBase.strokes.length <= strokes.length &&
     sameBase.strokes.every((stroke, index) => strokes[index] === stroke);
@@ -72,23 +74,27 @@ function committedMatte(assets: PortraitAssets, base: BaseMatte, strokes: readon
     matte.drawImage(sameBase.canvas, 0, 0);
   } else if (base === 'automatic') {
     matte.drawImage(assets.matte, 0, 0, width, height);
+    if (selection) {
+      const pixels = matte.getImageData(0, 0, width, height);
+      if (selectSubject(pixels, selection)) matte.putImageData(pixels, 0, 0);
+    }
   } else if (base === 'full') {
     matte.fillRect(0, 0, width, height);
   }
   const start = extendsCache ? sameBase.strokes.length : 0;
   for (let i = start; i < strokes.length; i++) paintStroke(matte, strokes[i]);
-  committedMattes.set(assets, { base, strokes, canvas: matte.canvas });
+  committedMattes.set(assets, { base, selection, strokes, canvas: matte.canvas });
   return matte.canvas;
 }
 
 export function refinedAssets(assets: PortraitAssets, refinement: Refinement, draft?: Stroke | null): PortraitAssets {
   const base = refinement.base ?? 'automatic';
-  if (base === 'automatic' && !draft && !refinement.strokes.length && !refinement.feather && !refinement.contraction) return assets;
+  if (base === 'automatic' && !refinement.selection && !draft && !refinement.strokes.length && !refinement.feather && !refinement.contraction) return assets;
   const scale = Math.min(1, 1024 / Math.max(assets.width, assets.height));
   const width = Math.max(1, Math.round(assets.width * scale));
   const height = Math.max(1, Math.round(assets.height * scale));
   const unit = Math.min(width, height);
-  let painted = committedMatte(assets, base, refinement.strokes, width, height);
+  let painted = committedMatte(assets, base, refinement.selection, refinement.strokes, width, height);
   if (draft) {
     const working = layer(width, height);
     working.drawImage(painted, 0, 0);

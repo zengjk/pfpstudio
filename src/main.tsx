@@ -31,6 +31,7 @@ function App() {
   const [pose, setPose] = useState<Pose | null>(null);
   const [snap, setSnap] = useState(false);
   const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
+  const [selectingSubject, setSelectingSubject] = useState(false);
   const [brush, setBrush] = useState<Stroke['mode'] | null>(null);
   const [brushRadius, setBrushRadius] = useState(.035);
   const [brushSoftness, setBrushSoftness] = useState(.4);
@@ -453,7 +454,7 @@ function App() {
         <div className="canvas-region">
           <div className={avatar && view === 'design' ? 'paper avatar' : 'paper'}
             style={{ width: `min(100cqw, calc(100cqh * ${view === 'design' ? design.aspectRatio : 1}), 640px)` }}>
-          <canvas ref={preview} aria-label="Portrait preview" className={brush && view === 'matte' ? 'painting' : tool === 'Photo' && view === 'design' ? 'transforming' : ''}
+          <canvas ref={preview} aria-label="Portrait preview" className={(brush || selectingSubject) && view === 'matte' ? 'painting' : tool === 'Photo' && view === 'design' ? 'transforming' : ''}
             onPointerDown={event => {
               if (event.button !== 0) return;
               if (tool === 'Photo' && view === 'design') {
@@ -470,6 +471,14 @@ function App() {
                 active.start = [...active.points.values()];
                 active.subject = active.latest ?? design.subject;
                 gesture.current = active;
+                return;
+              }
+              if (selectingSubject && view === 'matte') {
+                const point = brushPoint(event);
+                if (point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1) {
+                  refine({ selection: point });
+                  setSelectingSubject(false);
+                }
                 return;
               }
               if (!brush || view !== 'matte' || activeStroke.current) return;
@@ -564,16 +573,25 @@ function App() {
           </select></label>
           <label>Base mask <select value={refinement.base ?? 'automatic'}
             onChange={event => {
-              refine({ base: event.target.value as BaseMatte });
+              setSelectingSubject(false);
+              refine({ base: event.target.value as BaseMatte, selection: undefined });
               setView('matte');
             }}>
             <option value="automatic">Imported or automatic</option>
             <option value="full">Full image</option>
             <option value="empty">Empty mask</option>
           </select></label>
+          <button aria-pressed={selectingSubject} disabled={(refinement.base ?? 'automatic') !== 'automatic'} onClick={() => {
+            setBrush(null);
+            setSelectingSubject(!selectingSubject);
+            setView('matte');
+          }}>Select connected subject</button>
+          {selectingSubject && <p>Tap a subject in the alpha preview.</p>}
+          {refinement.selection && <button onClick={() => refine({ selection: undefined })}>Show all subjects</button>}
           <button disabled={!refinement.strokes.length} onClick={() => refine({ strokes: [] })}>Clear brush strokes</button>
           <div className="brush-tools">
             {(['erase', 'restore'] as const).map(mode => <button key={mode} aria-pressed={brush === mode} onClick={() => {
+              setSelectingSubject(false);
               setBrush(mode);
               setView('matte');
             }}>{mode === 'erase' ? 'Erase' : 'Restore'}</button>)}

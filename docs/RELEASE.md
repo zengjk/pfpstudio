@@ -80,6 +80,8 @@ Set `PFP_GROUND_TRUTH` to a directory of opaque grayscale reference mattes with 
 
 ## Browser and device coverage
 
+The VPS Playwright Chromium run at `7bc49ec` passed 20 production tests with two expected skips, including real MODNet with the public astronaut fixture, offline reload and inference, YuNet framing, export, and the production network policy. Development passed 17 tests with four expected skips and failed the real MODNet test. Its failure snapshot showed the editor returning to the default Photo tool during the first cutout. The development configuration now prebundles the worker's ONNX entry at startup. The optimizer and production build passed locally, and the cold development browser rerun is pending.
+
 The release command enables the installed Google Chrome and Microsoft Edge channels in addition to Playwright Chromium, Firefox, WebKit and the two emulated phone profiles. Use (`PFP_E2E_BRANDED=1`) when invoking the browser suite directly to include the branded channels.
 
 The real-device coverage still needed is Safari on macOS, Safari on iPhone and Chrome on Android. For each device, record the model, OS, browser version and commit. Check a cold model load, a warm cutout, brush refinement, pinch and rotation, reload and 2048 px PNG and JPEG export. On devices that expose them, also check the camera picker, HEIC decode, installation and offline reload over HTTPS. Capture the editor screenshots and note any unsupported features. The emulated iPhone and Pixel profiles provide viewport and input coverage independently of this real-device check.

@@ -64,4 +64,4 @@ A TypeScript 5.8.3 compiler retrieved from the Deno v2.3.0 source tree transpile
 
 A subsequent offline check covered all 32 application modules, including the React UI, ONNX worker and ZIP integration. It used the recovered TypeScript 5.8.3 compiler with upstream React/React DOM and CSS declarations, Vite 6.3.6 client declarations, ONNX Runtime 1.22.0 sources and fflate 0.8.2 sources. No diagnostics pointed to application files. The reconstructed dependency tree itself emitted 182 diagnostics, and the React declarations came from DefinitelyTyped rather than the installed package versions. This is additional source-level evidence. The normal npm typecheck and production build remain open.
 
-The optional background photo is stored separately from the portrait and mask in IndexedDB and portable projects. Photo-fill blur uses the browser Canvas 2D filter when available.
+The optional background photo is stored separately from the portrait and mask in IndexedDB and portable projects. Photo-fill blur uses the Canvas 2D filter when available and a low-resolution resampling fallback in other browsers.

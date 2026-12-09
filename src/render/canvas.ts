@@ -1,5 +1,6 @@
 import { blurAlpha } from './morphology.ts';
 import { applyDetail } from './detail.ts';
+import { blurSampleSize, photoFillLayout } from './photo-fill.ts';
 import { texturePixels } from './texture.ts';
 import { applyFilm } from './film.ts';
 import { defaultGlow, defaultOffset, defaultOuterOutline, defaultShadow, isCustomPath, type Design } from './document.ts';
@@ -142,6 +143,19 @@ function backgroundPaint(ctx: CanvasRenderingContext2D, background: Design['back
   return gradient;
 }
 
+const softenedPhotos = new WeakMap<ImageBitmap, HTMLCanvasElement>();
+
+function samplePhoto(image: ImageBitmap, width: number, height: number, radius: number) {
+  const size = blurSampleSize(width, height, radius);
+  const cached = softenedPhotos.get(image);
+  if (cached?.width === size.width && cached.height === size.height) return cached;
+  const target = layer(size.width, size.height);
+  target.imageSmoothingQuality = 'high';
+  target.drawImage(image, 0, 0, size.width, size.height);
+  softenedPhotos.set(image, target.canvas);
+  return target.canvas;
+}
+
 interface PortraitCache {
   assets: PortraitAssets;
   geometry: string;
@@ -212,19 +226,17 @@ export function render(design: Design, assets: PortraitAssets, size: number, tar
   const fill = design.background.fill;
   if (fill.type === 'photo' && assets.backgroundPhoto) {
     const { image } = assets.backgroundPhoto;
-    const unit = Math.min(width, height);
-    const shape = design.background;
-    const full = shape.shape === 'canvas';
-    const w = full ? width : shape.width * unit;
-    const h = full ? height : (shape.shape === 'circle' ? shape.width : shape.height) * unit;
-    const cover = Math.max(w / image.width, h / image.height) * fill.scale;
+    const layout = photoFillLayout(design.background, width, height, image.width, image.height);
     ctx.save();
     ctx.clip(path);
-    ctx.translate((full ? .5 : shape.x) * width, (full ? .5 : shape.y) * height);
-    if (!full) ctx.rotate(shape.rotation * Math.PI / 180);
-    if (fill.blur && typeof ctx.filter === 'string') ctx.filter = `blur(${fill.blur * unit}px)`;
-    ctx.drawImage(image, fill.x * w - image.width * cover / 2, fill.y * h - image.height * cover / 2,
-      image.width * cover, image.height * cover);
+    ctx.translate(layout.centerX, layout.centerY);
+    ctx.rotate(layout.rotation);
+    let photo: CanvasImageSource = image;
+    if (layout.blur) {
+      if (typeof ctx.filter === 'string') ctx.filter = `blur(${layout.blur}px)`;
+      else photo = samplePhoto(image, layout.width, layout.height, layout.blur);
+    }
+    ctx.drawImage(photo, layout.x, layout.y, layout.width, layout.height);
     ctx.restore();
   }
 

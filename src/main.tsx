@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createHistory, editHistory, redoHistory, undoHistory } from './history.ts';
-import { emptyRefinement, refinedAssets, type Point, type Stroke } from './render/refinement.ts';
+import { emptyRefinement, refinedAssets, type BaseMatte, type Point, type Stroke } from './render/refinement.ts';
 import { createRoot } from 'react-dom/client';
 import { decodePhoto } from './assets.ts';
 import { render, type PortraitAssets } from './render/canvas.ts';
@@ -210,6 +210,22 @@ function App() {
       if (!request.signal.aborted) setMessage(error instanceof Error ? error.message : 'Could not read this image.');
     }
   }
+
+  useEffect(() => {
+    function keyboardHistory(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented ||
+          activeStroke.current || gesture.current) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select'))) return;
+      const key = event.key.toLowerCase();
+      if (key === 'z' || key === 'y') {
+        event.preventDefault();
+        setHistory(key === 'y' || event.shiftKey ? redoHistory : undoHistory);
+      }
+    }
+    window.addEventListener('keydown', keyboardHistory);
+    return () => window.removeEventListener('keydown', keyboardHistory);
+  }, []);
 
   const importCurrent = useRef(importPhoto);
   importCurrent.current = importPhoto;
@@ -460,6 +476,16 @@ function App() {
             <option value="free">Free</option><option value="full">Full shape</option><option value="top">Top pop-out</option><option value="bottom">Bottom pop-out</option>
             <option value="left">Left pop-out</option><option value="right">Right pop-out</option><option value="angle">Angled pop-out</option>
           </select></label>
+          <label>Base mask <select value={refinement.base ?? 'automatic'}
+            onChange={event => {
+              refine({ base: event.target.value as BaseMatte });
+              setView('matte');
+            }}>
+            <option value="automatic">Imported or automatic</option>
+            <option value="full">Full image</option>
+            <option value="empty">Empty mask</option>
+          </select></label>
+          <button disabled={!refinement.strokes.length} onClick={() => refine({ strokes: [] })}>Clear brush strokes</button>
           <div className="brush-tools">
             {(['erase', 'restore'] as const).map(mode => <button key={mode} aria-pressed={brush === mode} onClick={() => {
               setBrush(mode);

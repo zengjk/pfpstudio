@@ -247,3 +247,21 @@ test('Sunset Pop matches the illustrated reference within antialiasing tolerance
   expect(difference.meanAbsoluteChannelError).toBeLessThan(3);
   expect(difference.outlierFraction).toBeLessThan(.025);
 });
+
+test('empty manual mask supports restoring and undoing a brush stroke without the model', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Cutout' }).click();
+  await page.getByLabel('Base mask').selectOption('empty');
+  await page.getByRole('button', { name: 'Restore', exact: true }).click();
+  const preview = page.locator('canvas[aria-label="Portrait preview"]');
+  const bounds = (await preview.boundingBox())!;
+  const alpha = () => preview.evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext('2d')!.getImageData(256, 256, 1, 1).data[3]);
+  expect(await alpha()).toBe(0);
+  await preview.click({ position: { x: bounds.width / 2, y: bounds.height / 2 } });
+  expect(await alpha()).toBe(255);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  expect(await alpha()).toBe(0);
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  expect(await alpha()).toBe(255);
+});

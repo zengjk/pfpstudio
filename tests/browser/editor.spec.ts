@@ -12,6 +12,7 @@ test('pop-out preview, brush history, templates, autosave and transparent export
   const editor = page.getByRole('navigation', { name: 'Editor tools' });
   const preview = page.locator('canvas[aria-label="Portrait preview"]');
   await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute("width", "512");
   await info.attach('sunset-pop-demo', { body: await page.screenshot(), contentType: 'image/png' });
   const reference = await preview.evaluate((element: HTMLCanvasElement) => {
     const context = element.getContext('2d')!;
@@ -175,3 +176,20 @@ for (const method of ['drop', 'paste'] as const) {
     expect(alpha).toEqual([255, 0]);
   });
 }
+
+test('oversized and unsupported imports preserve the existing canvas', async ({ page }) => {
+  await page.goto('/');
+  const preview = page.locator('canvas[aria-label="Portrait preview"]');
+  await expect(preview).toHaveAttribute('width', '512');
+  const before = await preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const picker = page.locator('input[accept*=jpeg]');
+  const oversizedHeader = Buffer.from([
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
+    0, 0, 32, 0, 0, 0, 32, 0,
+  ]);
+  await picker.setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: oversizedHeader });
+  await expect(page.getByRole('status')).toHaveText(/32 megapixels/);
+  await picker.setInputFiles({ name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('plain text') });
+  await expect(page.getByRole('status')).toHaveText(/JPEG, PNG or WebP/);
+  expect(await preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())).toBe(before);
+});

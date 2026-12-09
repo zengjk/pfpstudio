@@ -1,4 +1,5 @@
 import { decodePhoto } from './assets.ts';
+import { imageDimensions } from './image-header.ts';
 import { layer, type PortraitAssets } from './render/canvas.ts';
 import type { Design } from './render/document.ts';
 import type { Refinement } from './render/refinement.ts';
@@ -80,6 +81,10 @@ export async function restoreAssets(project: SavedProject): Promise<PortraitAsse
   const assets = await decodePhoto(project.original);
   if (!project.matte) return assets;
   try {
+    const { width, height } = await imageDimensions(project.matte);
+    if (!width || !height || width > 2048 || height > 2048) {
+      throw new Error('The project matte exceeds the supported dimensions.');
+    }
     const bitmap = await createImageBitmap(project.matte);
     try {
       const context = layer(bitmap.width, bitmap.height);

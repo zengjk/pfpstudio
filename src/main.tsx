@@ -3,10 +3,11 @@ import { createHistory, editHistory, redoHistory, undoHistory } from './history.
 import { emptyRefinement, refinedAssets, type BaseMatte, type Point, type Stroke } from './render/refinement.ts';
 import { createRoot } from 'react-dom/client';
 import { decodeImage, decodePhoto } from './assets.ts';
-import { render, type PortraitAssets } from './render/canvas.ts';
+import { layer, render, type PortraitAssets } from './render/canvas.ts';
 import { demoPortrait } from './render/demo.ts';
 import { defaultPhotoFill, sunsetPop, type Design } from './render/document.ts';
 import { encodeBaseMatte, readProject, restoreAssets, writeProject } from './storage.ts';
+import { alphaBounds, fitPortrait } from './render/framing.ts';
 import { shiftPalette } from './palette.ts';
 import { templates } from './templates.ts';
 import { invertPalette, readLibrary, storeLibrary, type TemplateLibrary } from './template-library.ts';
@@ -330,6 +331,26 @@ function App() {
     }
   }
 
+  function frameVisiblePortrait() {
+    const ratio = 256 / Math.max(editedAssets.width, editedAssets.height);
+    const width = Math.max(1, Math.round(editedAssets.width * ratio));
+    const height = Math.max(1, Math.round(editedAssets.height * ratio));
+    const raster = layer(width, height);
+    raster.drawImage(editedAssets.source, 0, 0, width, height);
+    raster.globalCompositeOperation = 'destination-in';
+    raster.drawImage(editedAssets.matte, 0, 0, width, height);
+    const bounds = alphaBounds(raster.getImageData(0, 0, width, height));
+    if (!bounds) {
+      setMessage('The portrait mask is empty.');
+      return;
+    }
+    setDesign(value => ({
+      ...value,
+      subject: { ...value.subject, ...fitPortrait(bounds, value.subject, value.aspectRatio, editedAssets.width, editedAssets.height) },
+    }));
+    setView('design');
+  }
+
   function subject(patch: Partial<Design['subject']>) {
     setDesign(value => ({ ...value, subject: { ...value.subject, ...patch } }));
   }
@@ -551,6 +572,7 @@ function App() {
           <button onClick={() => subject({ flipX: !design.subject.flipX })}>Flip horizontal</button>
           <button onClick={() => subject({ flipY: !design.subject.flipY })}>Flip vertical</button>
           <label><input type="checkbox" checked={snap} onChange={event => setSnap(event.target.checked)} /> Snap to center and shape bounds</label>
+          <button onClick={frameVisiblePortrait}>Fit visible portrait</button>
           <button onClick={() => subject({ x: .5, y: .5 })}>Center</button>
           <button onClick={() => subject({ x: .5 })}>Center horizontally</button>
           <button onClick={() => subject({ y: .5 })}>Center vertically</button>

@@ -69,3 +69,5 @@ The optional background photo is stored separately from the portrait and mask in
 Connected-subject selection keeps one separate region of the automatic matte and preserves its immediate soft edge. Subjects joined in the matte require brush refinement; the app does not attempt to identify individual people in overlapping regions.
 
 HEIC import uses native decoding when available, with an image-element fallback. It does not bundle an HEVC decoder. Header bounds are tested, but real Safari and iPhone decoding remain unverified. [WebKit HEIC support](https://webkit.org/blog/14445/webkit-features-in-safari-17-0/)
+
+**Fit visible portrait** estimates a centered crop from the editable matte without additional inference. The current framing control uses alpha bounds. Face-aware positioning remains open because native browser face detection is experimental and we have no tested local face detector. [Browser API availability](https://developer.chrome.com/docs/capabilities/shape-detection#current_status)

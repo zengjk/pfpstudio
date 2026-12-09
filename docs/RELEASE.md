@@ -3,9 +3,9 @@
 - [x] Verify Sunset Pop in Chromium against the illustrated reference and sampled clip pixels.
 - [ ] Verify real local MODNet inference, compare with a lightweight alternative, and benchmark a representative portrait set.
 - [ ] Verify brush refinement and the twelve user-photo templates in-browser. Verify drag, pinch and rotation, snapping guides, fill and color controls, custom paths, side and angled clipping, and the interaction of shadow, glow and additional silhouette effects with the clipping boundary.
-- [ ] Verify IndexedDB autosave and grouped history in-browser. Verify offline reload, cached model inference and portable project round trips.
+- [x] Verify Chromium autosave, brush undo and redo, offline reload, cached inference, and portable project round trips.
 - [ ] Verify import, editing, reload, export and network privacy across desktop browsers and the mobile viewport.
-- [ ] Run install, typecheck, browser tests and build. Exercise the static production build.
+- [x] Install dependencies, typecheck, build, and exercise both the development and static production entry points in Chromium.
 - [ ] Capture demo screenshots and record device coverage and measured performance.
 
 ## Model candidate
@@ -14,17 +14,17 @@ The app targets the 25.9 MB FP32 ONNX export of MODNet by Xenova, derived from t
 
 ## Current verification
 
-The dependency-free numerical tests cover dimensions, pop-out coverage, duotone alpha, RGB tensor preprocessing and conversion of fractional matte output. With dependencies now provisioned, the configured TypeScript check, production build, all 23 unit test files, and both integration test files passed. The build included the verified MODNet and optional YuNet artifacts. Browser and real-device checks remain open.
+The dependency-free numerical tests cover dimensions, pop-out coverage, duotone alpha, RGB tensor preprocessing and conversion of fractional matte output. With dependencies now provisioned, the configured TypeScript check, production build, all 23 unit test files, and both integration test files passed. The build included the verified MODNet and optional YuNet artifacts. Desktop Chromium passed on the VPS. The other desktop engines, mobile profiles and real-device checks remain open.
 
 The pinned ONNX Runtime Web 1.22.0 package ran both hash-verified models outside the browser with one WASM thread. On the public-domain astronaut fixture, FP32 MODNet initialized in 520 ms and ran three inferences in 2.19–2.29 s each, producing 134,232 foreground, 118,524 background and 9,388 soft pixels at the documented thresholds. YuNet initialized in 328 ms, detected the same face as the earlier runtime in 58 ms and returned its normalized bounds. Both tests used the application's preprocessing and output handling. They do not cover worker loading or device performance.
 
-The Chromium Playwright run stopped before tests because the sandbox denied Vite's loopback bind. A direct headless Chromium launch also failed when the sandbox denied a socket shutdown. Firefox and WebKit downloads require DNS access to Playwright's download hosts.
+Browser suites ran on the VPS because the local sandbox denied Vite’s loopback bind and Chromium’s socket operations.
 
 The Playwright workflow is configured for Chromium, Firefox, WebKit, an emulated iPhone 13 and an emulated Pixel 7. The Pixel profile checks two-touch transform and grouped undo via Chromium’s DevTools Protocol. Run `npm run test:e2e` against the development server, or `PFP_E2E_BUILD=1 npm run test:e2e` against a production build. Real-device iOS and Android coverage is still pending, including the mobile front-camera file picker. Browser camera availability and returned file format depend on the device.
 
 ## P1 coverage
 
-Portable ZIP projects, template batch export and the offline shell are implemented and awaiting browser verification. Optional automatic face positioning uses the YuNet detector described below.
+Desktop Chromium verified portable ZIP project restore, template batch export, and offline shell reload. Optional automatic face positioning uses the YuNet detector described below.
 
 ## Renderer measurements
 
@@ -80,7 +80,7 @@ Set `PFP_GROUND_TRUTH` to a directory of opaque grayscale reference mattes with 
 
 ## Browser and device coverage
 
-The VPS Playwright Chromium run at `7bc49ec` passed 20 production tests with two expected skips, including real MODNet with the public astronaut fixture, offline reload and inference, YuNet framing, export, and the production network policy. Development passed 17 tests with four expected skips and failed the real MODNet test. Its failure snapshot showed the editor returning to the default Photo tool during the first cutout. The development configuration now prebundles the worker's ONNX entry at startup. The optimizer and production build passed locally, and the cold development browser rerun is pending.
+On the VPS at `495f953`, Playwright Chromium passed the real MODNet first-import test against a fresh Vite cache with the public astronaut fixture. The test took 4.7 s, including browser navigation and assertions. The full development suite passed 18 tests with four expected skips in 28.0 s. The production suite passed 20 tests with two expected skips in 39.8 s, including offline inference, YuNet framing, export and the network policy. All three runs exited successfully. The skipped phone-only tests and browser compatibility checks still need their designated profiles.
 
 The [desktop editor screenshot](sunset-pop-editor-chromium.png) was captured by Playwright from the production build at `7bc49ec` in a 1280 × 720 Chromium viewport. It shows the original illustrated Sunset Pop demo before importing a photo.
 
@@ -90,7 +90,7 @@ The real-device coverage still needed is Safari on macOS, Safari on iPhone and C
 
 ## Offline renderer validation
 
-The [Sunset Pop renderer output](sunset-pop-render.png) was generated by the application renderer and demo assets under Node using a temporary Canvas 2D adapter backed by the Skia CanvasKit CPU rasterizer. Its 512 px pixel comparison against the independent Cairo reference measured a mean absolute RGB channel error of 1.74 and an outlier fraction of 2.18% at a 24-channel-value threshold. The same renderer also produced a 2048 × 1152 transparent raster with zero corner alpha and fully opaque subject alpha. These checks exercise the render pipeline independently of React and the browser. The image is a renderer output, and the browser screenshot and compatibility gates remain open.
+The [Sunset Pop renderer output](sunset-pop-render.png) was generated by the application renderer and demo assets under Node using a temporary Canvas 2D adapter backed by the Skia CanvasKit CPU rasterizer. Its 512 px pixel comparison against the independent Cairo reference measured a mean absolute RGB channel error of 1.74 and an outlier fraction of 2.18% at a 24-channel-value threshold. The same renderer also produced a 2048 × 1152 transparent raster with zero corner alpha and fully opaque subject alpha. These checks exercise the render pipeline independently of React and the browser. The desktop Chromium screenshot and reference comparison are documented above.
 
 A follow-up run of the same CanvasKit adapter reduced the 2048 × 1152 transparent render from 3.58 s to 2.66 s by coloring silhouette alpha directly and removing intermediate full-frame compositing passes. The 512 px visual comparison and sampled alpha results were identical. These timings are single-run adapter measurements and exclude output encoding; browser export timing still needs measurement.
 
@@ -100,7 +100,7 @@ The [twelve-template gallery](template-gallery-render.png) was rendered using th
 
 ## Offline face-framing feasibility
 
-An independently recovered ONNX Runtime Web 1.26.0 WASM bundle ran the OpenCV YuNet face detector on the downloaded public-domain astronaut fixture in Node, with one WASM thread. Initialization took 463 ms and a 320 × 320 inference took 76 ms. The highest-scoring face had a score of 0.937 and a 55.8 × 69.1 px box centered over the upper portion of the input. The tested model SHA-256 was `ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0`. Install the optional MIT-licensed model with `npm run models:download -- face`. The browser loads it only when the user selects **Fit face**. The browser worker path remains unverified. [YuNet model source](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) · [Recovered runtime distribution](https://github.com/pascal-gujer/facetrace-standalone)
+An independently recovered ONNX Runtime Web 1.26.0 WASM bundle ran the OpenCV YuNet face detector on the downloaded public-domain astronaut fixture in Node, with one WASM thread. Initialization took 463 ms and a 320 × 320 inference took 76 ms. The highest-scoring face had a score of 0.937 and a 55.8 × 69.1 px box centered over the upper portion of the input. The tested model SHA-256 was `ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0`. Install the optional MIT-licensed model with `npm run models:download -- face`. The browser loads it only when the user selects **Fit face**. Desktop Chromium verified the browser worker through the Fit face workflow and its undo and redo assertions. [YuNet model source](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) · [Recovered runtime distribution](https://github.com/pascal-gujer/facetrace-standalone)
 
 ## Verified FP32 MODNet weights and offline inference
 
@@ -124,7 +124,7 @@ The same offline runtime exercised the app's aspect-preserving gray padding on t
 
 The three inputs share one subject. A representative corpus with authorized photographs and reference mattes is still needed to assess hair, clothing, occlusion and lighting. PPM-100 documents commercial-use permissions for its source photographs and a CC BY-NC-SA 4.0 license for its annotated mattes, so its masks have a different usage scope from the source photos. [PPM-100 license terms](https://github.com/ZHKKKe/PPM#license)
 
-The offline CanvasKit harness also ran the real refinement, render and history modules together. At the center of a hard stroke, the rendered alpha sequence was 255 → 0 → 255 → 0 → 255 for the original, erase, restore, undo and redo states. The feathered edge measured alpha 103 out of 255. The entire original 1024 × 1024 source raster compared byte for byte before and after those edits. Pointer input and browser rendering remain covered by the pending Playwright run.
+The offline CanvasKit harness also ran the real refinement, render and history modules together. At the center of a hard stroke, the rendered alpha sequence was 255 → 0 → 255 → 0 → 255 for the original, erase, restore, undo and redo states. The feathered edge measured alpha 103 out of 255. The entire original 1024 × 1024 source raster compared byte for byte before and after those edits. The desktop Chromium Playwright workflow also verified brush input, undo and redo.
 
 ### Lightweight architecture comparison
 

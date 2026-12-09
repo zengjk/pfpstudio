@@ -92,13 +92,16 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
   const artifact = process.env.VITE_PFP_MODEL === 'quantized' ? 'modnet-quantized.onnx' : 'modnet.onnx';
   expect(requests.filter(({ url }) => new URL(url).pathname.endsWith('/' + artifact))).toHaveLength(1);
   if (production) {
+    await expect(page.getByText('Saved on this device')).toBeVisible();
     const context = page.context();
     await context.setOffline(true);
     try {
       await page.reload();
       await tools.getByRole('button', { name: 'Cutout' }).click();
       const start = performance.now();
-      await page.getByRole('button', { name: 'Run automatic cutout' }).click();
+      const cutout = page.getByRole('button', { name: 'Run automatic cutout' });
+      await expect(cutout).toBeEnabled();
+      await cutout.click();
       await expect(page.getByRole('status')).toHaveText('Cutout ready', { timeout: 35_000 });
       await info.attach('offline-matting-timing.json', {
         body: JSON.stringify({ elapsedMs: Math.round(performance.now() - start) }),

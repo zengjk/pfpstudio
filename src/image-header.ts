@@ -1,3 +1,5 @@
+import { heicDimensions } from './heic-header.ts';
+
 const invalid = () => new Error('The image header is incomplete or invalid.');
 
 async function jpegDimensions(file: Blob) {
@@ -65,5 +67,6 @@ export async function imageDimensions(file: Blob) {
       default: throw invalid();
     }
   }
-  throw new Error('Choose a JPEG, PNG or WebP image.');
+  if (text(4, 4) === 'ftyp') return heicDimensions(file);
+  throw new Error('Choose a JPEG, PNG or WebP image, or a supported HEIC photo.');
 }

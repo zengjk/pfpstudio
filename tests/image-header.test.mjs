@@ -27,3 +27,20 @@ test('rejects truncated frames and unrelated data', async () => {
   await assert.rejects(imageDimensions(blob([255, 216, 255, 194, 0, 8])), /header/);
   await assert.rejects(imageDimensions(blob([1, 2, 3])), /JPEG, PNG or WebP/);
 });
+
+test('reads HEIC dimensions from ISO media property boxes', async () => {
+  function box(name, contents) {
+    const header = Buffer.alloc(8);
+    header.writeUInt32BE(8 + contents.length);
+    header.write(name, 4, 'ascii');
+    return Buffer.concat([header, contents]);
+  }
+  const ftyp = box('ftyp', Buffer.from('mif1\0\0\0\0heic', 'ascii'));
+  const extents = Buffer.alloc(12);
+  extents.writeUInt32BE(4032, 4);
+  extents.writeUInt32BE(3024, 8);
+  const meta = box('meta', Buffer.concat([Buffer.alloc(4), box('iprp', box('ipco', box('ispe', extents)))]));
+  assert.deepEqual(await imageDimensions(new Blob([ftyp, meta])), { width: 4032, height: 3024, format: 'heic' });
+  const avif = box('ftyp', Buffer.from('avif\0\0\0\0mif1', 'ascii'));
+  await assert.rejects(imageDimensions(new Blob([avif, meta])), /JPEG, PNG or WebP/);
+});

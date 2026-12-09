@@ -519,7 +519,7 @@ function App() {
       </section>
       <aside aria-label={tool}>
         <h1>{tool}</h1>
-        <input hidden ref={picker} data-portrait-photo type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
+        <input hidden ref={picker} data-portrait-photo type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file) void importPhoto(file);
@@ -529,7 +529,7 @@ function App() {
           event.currentTarget.value = '';
           if (file) void importPhoto(file);
         }} />
-        <input hidden ref={backgroundPicker} type="file" accept="image/jpeg,image/png,image/webp" data-background-photo onChange={event => {
+        <input hidden ref={backgroundPicker} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" data-background-photo onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file) void importBackground(file);

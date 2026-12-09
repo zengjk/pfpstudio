@@ -7,7 +7,27 @@ export async function decodeImage(file: Blob) {
   if (!declared.width || !declared.height || declared.width * declared.height > 32_000_000) {
     throw new Error('Choose an image with dimensions between 1 pixel and 32 megapixels.');
   }
-  const source = await createImageBitmap(file);
+  let source: ImageBitmap;
+  if ('format' in declared && declared.format === 'heic') {
+    const typedFile = file.type === 'image/heic' ? file : new Blob([file], { type: 'image/heic' });
+    try {
+      source = await createImageBitmap(typedFile);
+    } catch {
+      const url = URL.createObjectURL(typedFile);
+      try {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        source = await createImageBitmap(image);
+      } catch {
+        throw new Error('This browser could not decode the HEIC photo. Choose a JPEG, PNG or WebP copy.');
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+  } else {
+    source = await createImageBitmap(file);
+  }
   if (source.width * source.height > 32_000_000) {
     source.close();
     throw new Error('Choose an image smaller than 32 megapixels.');

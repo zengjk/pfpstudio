@@ -20,7 +20,7 @@ The Playwright workflow is configured for Chromium, Firefox, WebKit, an emulated
 
 ## P1 coverage
 
-Portable ZIP projects, template batch export and the offline shell are implemented and awaiting browser verification. Automatic face positioning, HEIC remain open.
+Portable ZIP projects, template batch export and the offline shell are implemented and awaiting browser verification. Automatic face positioning remain open.
 
 ## Renderer measurements
 
@@ -67,3 +67,5 @@ A subsequent offline check covered all 32 application modules, including the Rea
 The optional background photo is stored separately from the portrait and mask in IndexedDB and portable projects. Photo-fill blur uses the Canvas 2D filter when available and a low-resolution resampling fallback in other browsers.
 
 Connected-subject selection keeps one separate region of the automatic matte and preserves its immediate soft edge. Subjects joined in the matte require brush refinement; the app does not attempt to identify individual people in overlapping regions.
+
+HEIC import uses native decoding when available, with an image-element fallback. It does not bundle an HEVC decoder. Header bounds are tested, but real Safari and iPhone decoding remain unverified. [WebKit HEIC support](https://webkit.org/blog/14445/webkit-features-in-safari-17-0/)

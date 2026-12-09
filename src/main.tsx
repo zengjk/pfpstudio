@@ -82,22 +82,29 @@ function App() {
   useEffect(() => {
     if (storageStatus !== 'ready') return;
     const request = new AbortController();
-    const timeout = window.setTimeout(() => {
-      void (async () => {
-        try {
-          const original = assets.original;
-          const matte = original ? await encodeBaseMatte(assets.matte) : undefined;
-          await writeProject({ version: 1, design, refinement, original, matte }, request.signal);
-          if (!request.signal.aborted) setSaved(true);
-        } catch {
-          if (!request.signal.aborted) setStorageStatus('unavailable');
-        }
-      })();
-    }, 200);
+    let started = false;
+    async function save() {
+      if (started || request.signal.aborted) return;
+      started = true;
+      try {
+        const original = assets.original;
+        const matte = original ? await encodeBaseMatte(assets.matte) : undefined;
+        await writeProject({ version: 1, design, refinement, original, matte }, request.signal);
+        if (!request.signal.aborted) setSaved(true);
+      } catch {
+        if (!request.signal.aborted) setStorageStatus('unavailable');
+      }
+    }
+    function flushWhenHidden() {
+      if (document.visibilityState === 'hidden') void save();
+    }
+    const timeout = window.setTimeout(save, 200);
+    document.addEventListener('visibilitychange', flushWhenHidden);
     setSaved(false);
     return () => {
       request.abort();
       window.clearTimeout(timeout);
+      document.removeEventListener('visibilitychange', flushWhenHidden);
     };
   }, [storageStatus, assets, design, refinement]);
 

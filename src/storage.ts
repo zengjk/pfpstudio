@@ -1,6 +1,7 @@
 import { decodePhoto } from './assets.ts';
 import { imageDimensions } from './image-header.ts';
 import { layer, type PortraitAssets } from './render/canvas.ts';
+import { validDesign, validRefinement } from './project-validation.ts';
 import type { Design } from './render/document.ts';
 import type { Refinement } from './render/refinement.ts';
 
@@ -18,10 +19,22 @@ const key = 'active';
 function openDatabase() {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open('pfp-studio', 1);
+    let blocked = false;
     request.onupgradeneeded = () => request.result.createObjectStore(storeName);
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      if (blocked) {
+        db.close();
+        return;
+      }
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('Project storage is blocked.'));
+    request.onblocked = () => {
+      blocked = true;
+      reject(new Error('Project storage is blocked.'));
+    };
   });
 }
 
@@ -32,8 +45,10 @@ export async function readProject(): Promise<SavedProject | undefined> {
       const request = db.transaction(storeName).objectStore(storeName).get(key);
       request.onsuccess = () => {
         const value: SavedProject | undefined = request.result;
-        if (value && (value.version !== 1 || value.design?.schemaVersion !== 1)) {
-          reject(new Error('Unsupported saved project version.'));
+        if (value !== undefined && (!value || value.version !== 1 || !validDesign(value.design) ||
+            !validRefinement(value.refinement) || (value.original !== undefined && !(value.original instanceof Blob)) ||
+            (value.matte !== undefined && !(value.matte instanceof Blob)))) {
+          reject(new Error('Invalid or unsupported saved project.'));
         } else {
           resolve(value);
         }

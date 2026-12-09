@@ -265,3 +265,48 @@ test('empty manual mask supports restoring and undoing a brush stroke without th
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
   expect(await alpha()).toBe(255);
 });
+
+test('invalid stored data leaves the editor usable and preserves the stored record', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Saved on this device')).toBeVisible();
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('pfp-studio', 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const database = request.result;
+      const transaction = database.transaction('projects', 'readwrite');
+      transaction.objectStore('projects').put({ version: 1, design: { schemaVersion: 1 } }, 'active');
+      transaction.oncomplete = () => {
+        database.close();
+        resolve();
+      };
+      transaction.onabort = () => {
+        database.close();
+        reject(transaction.error);
+      };
+    };
+  }));
+  await page.reload();
+  await expect(page.getByText('Local storage unavailable')).toBeVisible();
+  const tools = page.getByRole('navigation', { name: 'Editor tools' });
+  await tools.getByRole('button', { name: 'Templates' }).click();
+  await page.getByRole('button', { name: 'Acid', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Acid', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const storedDesign = await page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('pfp-studio', 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const database = request.result;
+      const read = database.transaction('projects').objectStore('projects').get('active');
+      read.onsuccess = () => {
+        database.close();
+        resolve(read.result.design);
+      };
+      read.onerror = () => {
+        database.close();
+        reject(read.error);
+      };
+    };
+  }));
+  expect(storedDesign).toEqual({ schemaVersion: 1 });
+});

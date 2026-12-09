@@ -33,3 +33,14 @@ The production form of the benchmark also reloads offline and reprocesses the re
 JPEG exports composite transparent canvas areas over white. PNG and JPEG are encoded from a fresh render and have ancillary PNG chunks and JPEG metadata segments removed. Clipboard export sends PNG through the browser's Clipboard API. Custom longest-edge sizes are limited to 64–2048 px.
 
 The original illustrated [Sunset Pop reference](../tests/fixtures/sunset-pop-reference.svg) is an independent vector composition, with the portrait and white stroke drawn before the combined circle-and-half-plane clip. The browser test compares the rendered 512 px canvas against it with tolerance for edge antialiasing. This fixture represents expected composition and is separate from the demo screenshot captured by Playwright.
+
+### Reproducible public-domain smoke test
+
+Use the scikit-image v0.25.2 NASA portrait of Eileen Collins to exercise the real-model workflow without private photos. The download script verifies the SHA-256 in the scikit-image data registry and keeps the image under the ignored test-fixture directory. This single image checks integration and does not establish matting quality across a diverse corpus. [Image provenance](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut) · [SHA-256 registry](https://github.com/scikit-image/scikit-image/blob/v0.25.2/skimage/data/_registry.py)
+
+```sh
+npm run models:download
+npm run fixtures:download
+PFP_PORTRAITS=tests/fixtures/downloaded npm run test:e2e -- matting.spec.ts
+PFP_E2E_BUILD=1 PFP_PORTRAITS=tests/fixtures/downloaded npm run test:e2e -- matting.spec.ts
+```

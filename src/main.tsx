@@ -39,7 +39,7 @@ function App() {
   const [message, setMessage] = useState('');
   const [storageStatus, setStorageStatus] = useState<'opening' | 'ready' | 'unavailable'>('opening');
   const [saved, setSaved] = useState(false);
-  const [view, setView] = useState<'design' | 'before' | 'matte'>('design');
+  const [view, setView] = useState<'design' | 'before' | 'foreground' | 'matte'>('design');
   const [size, setSize] = useState(1024);
   const [format, setFormat] = useState<ExportFormat>('image/png');
   const [customSize, setCustomSize] = useState(1536);
@@ -238,8 +238,21 @@ function App() {
       const scale = 512 / Math.max(assets.width, assets.height);
       const width = assets.width * scale;
       const height = assets.height * scale;
-      canvas.getContext('2d')?.drawImage(view === 'matte' ? editedAssets.matte : assets.source,
-        (512 - width) / 2, (512 - height) / 2, width, height);
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      const x = (512 - width) / 2;
+      const y = (512 - height) / 2;
+      context.drawImage(assets.source, x, y, width, height);
+      if (view === 'matte') {
+        context.globalCompositeOperation = 'source-in';
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, 512, 512);
+      }
+      if (view === 'matte' || view === 'foreground') {
+        context.globalCompositeOperation = 'destination-in';
+        context.drawImage(editedAssets.matte, x, y, width, height);
+      }
+      context.globalCompositeOperation = 'source-over';
     }
   }, [design, assets, editedAssets, view, storageStatus, pose]);
 
@@ -432,7 +445,7 @@ function App() {
         </>}
         {tool === 'Cutout' && <>
           <label>Preview <select value={view} onChange={event => setView(event.target.value as typeof view)}>
-            <option value="design">Design</option><option value="before">Original</option><option value="matte">Alpha</option>
+            <option value="design">Design</option><option value="before">Original</option><option value="foreground">Foreground</option><option value="matte">Alpha</option>
           </select></label>
           <button disabled={assets === sample || status === 'loading'} onClick={() => {
             generation.current?.abort();

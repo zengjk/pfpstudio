@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
-test('pop-out preview, brush history, templates, autosave and transparent export', async ({ page }) => {
+test('pop-out preview, brush history, templates, autosave and transparent export', async ({ page }, info) => {
   const transfers: string[] = [];
   page.on('request', request => {
     if (!['GET', 'HEAD'].includes(request.method()) || !request.url().startsWith("data:") && !request.url().startsWith('http://127.0.0.1:4173/')) {
@@ -12,6 +12,7 @@ test('pop-out preview, brush history, templates, autosave and transparent export
   const editor = page.getByRole('navigation', { name: 'Editor tools' });
   const preview = page.locator('canvas[aria-label="Portrait preview"]');
   await expect(preview).toBeVisible();
+  await info.attach('sunset-pop-demo', { body: await page.screenshot(), contentType: 'image/png' });
   const reference = await preview.evaluate((element: HTMLCanvasElement) => {
     const context = element.getContext('2d')!;
     const pixel = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];
@@ -143,3 +144,34 @@ test('non-square JPEG uses the longest edge and excludes metadata segments', asy
   }, bytes.toString('base64'));
   expect(dimensions).toEqual([512, 128]);
 });
+
+for (const method of ['drop', 'paste'] as const) {
+  test(`imports a transparent photo by ${method}`, async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('canvas[aria-label="Portrait preview"]')).toBeVisible();
+    await page.evaluate(async method => {
+      const source = document.createElement('canvas');
+      source.width = 48;
+      source.height = 48;
+      const ctx = source.getContext('2d')!;
+      ctx.fillStyle = '#136f61';
+      ctx.fillRect(20, 20, 8, 8);
+      const png = await new Promise<Blob>(resolve => source.toBlob(blob => resolve(blob!), 'image/png'));
+      const files = new DataTransfer();
+      files.items.add(new File([png], 'example.png', { type: 'image/png' }));
+      if (method === 'drop') {
+        document.querySelector('.studio')!.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: files }));
+      } else {
+        window.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData: files }));
+      }
+    }, method);
+    await page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Cutout' }).click();
+    await expect(page.getByRole('button', { name: 'Run automatic cutout' })).toBeEnabled();
+    await page.getByLabel('Preview', { exact: true }).selectOption('matte');
+    const alpha = await page.locator('canvas[aria-label="Portrait preview"]').evaluate((canvas: HTMLCanvasElement) => {
+      const context = canvas.getContext('2d')!;
+      return [context.getImageData(256, 256, 1, 1).data[3], context.getImageData(20, 20, 1, 1).data[3]];
+    });
+    expect(alpha).toEqual([255, 0]);
+  });
+}

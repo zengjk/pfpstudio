@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import model from '../src/matting/model.json' with { type: 'json' };
+import manifest from '../src/matting/model.json' with { type: 'json' };
 
 async function files(root, directory) {
   const entries = await readdir(join(root, directory), { withFileTypes: true });
@@ -18,7 +18,8 @@ export async function buildOffline(root = 'dist') {
   for (const filename of all) {
     hash.update(filename);
     const bytes = await readFile(join(root, filename));
-    if (filename === `models/${model.filename}` && createHash('sha256').update(bytes).digest('hex') !== model.sha256) {
+    const model = [manifest, manifest.quantized].find(entry => filename === `models/${entry.filename}`);
+    if (model && createHash('sha256').update(bytes).digest('hex') !== model.sha256) {
       throw new Error('MODNet integrity check failed. Run npm run models:download before building.');
     }
     hash.update(bytes);

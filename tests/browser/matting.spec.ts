@@ -43,7 +43,8 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
     report.push({ fixture: report.length + 1, elapsedMs, ...counts });
   }
   expect(requests.filter(({ method, url }) => method !== 'GET' || new URL(url).origin !== 'http://127.0.0.1:4173')).toEqual([]);
-  expect(requests.filter(({ url }) => new URL(url).pathname.endsWith('/modnet.onnx'))).toHaveLength(1);
+  const artifact = process.env.VITE_PFP_MODEL === 'quantized' ? 'modnet-quantized.onnx' : 'modnet.onnx';
+  expect(requests.filter(({ url }) => new URL(url).pathname.endsWith('/' + artifact))).toHaveLength(1);
   if (production) {
     const context = page.context();
     await context.setOffline(true);
@@ -62,13 +63,13 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
     }
   }
   expect(errors).toEqual([]);
-  await info.attach('portrait-matting-timings.json', { body: JSON.stringify(report, null, 2), contentType: 'application/json' });
+  await info.attach('portrait-matting-timings.json', { body: JSON.stringify({ artifact, fixtures: report }, null, 2), contentType: 'application/json' });
 });
 
 test.describe('request interception', () => {
   test.use({ serviceWorkers: 'block' });
   test('cancel releases a stalled automatic cutout and permits retry', async ({ page }) => {
-    const model = '**/models/modnet.onnx';
+    const model = '**/models/*.onnx';
     let requestCount = 0;
     let release: () => void = () => {};
     const stalled = new Promise<void>(resolve => { release = resolve; });

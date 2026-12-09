@@ -2,7 +2,7 @@ import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm';
 import wasmBinary from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url';
 import wasmModule from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs?url';
 
-import model from './model.json';
+import { selectedModel } from './selected-model.ts';
 import { modelMatchesHash } from './integrity.ts';
 
 interface Matte {
@@ -21,7 +21,7 @@ function initialize(modelUrl: string) {
     if (!response.ok) throw new Error('MODNet model unavailable. Run npm run models:download.');
     const bytes = await response.arrayBuffer();
     const subtle = globalThis.crypto?.subtle;
-    if (subtle && !await modelMatchesHash(bytes, model.sha256, subtle)) {
+    if (subtle && !await modelMatchesHash(bytes, selectedModel.sha256, subtle)) {
       throw new Error('MODNet integrity check failed. Reinstall the model and reload.');
     }
     return InferenceSession.create(bytes, { executionProviders: ['wasm'] });

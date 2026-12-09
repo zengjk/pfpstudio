@@ -46,3 +46,14 @@ PFP_E2E_BUILD=1 PFP_PORTRAITS=tests/fixtures/downloaded npm run test:e2e -- matt
 ```
 
 The production document includes a Content Security Policy restricting connections to the app origin. The matting worker is created from the app bundle and fetches its model with same-origin mode. The browser workflow monitors requests while editing, and a separate production test checks that the document policy blocks an off-origin probe before it reaches the network.
+
+### Lightweight MODNet comparison
+
+The 6.63 MB quantized Xenova export can be compared against the default 25.9 MB FP32 export using the same fixtures and browser profiles. Both downloads use the pinned repository revision and validate their published SHA-256. The quantized candidate is an alternative artifact of the same portrait architecture. Quality and WASM compatibility still need measurement, and a comparison with a different lightweight architecture remains open. [FP32 model](https://huggingface.co/Xenova/modnet/blob/7e0f55f28727b43369531f75e0539ecc4912af82/onnx/model.onnx) · [Quantized model](https://huggingface.co/Xenova/modnet/blob/7e0f55f28727b43369531f75e0539ecc4912af82/onnx/model_quantized.onnx)
+
+```sh
+npm run models:download -- quantized
+VITE_PFP_MODEL=quantized PFP_PORTRAITS=/absolute/path npm run verify:release
+```
+
+The quantized reports use distinct output directories and include the artifact filename. Run the baseline with the same corpus and the default model selection.

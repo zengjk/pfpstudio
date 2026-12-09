@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const production = process.env.PFP_E2E_BUILD === '1';
-const target = production ? 'production' : 'development';
+const target = (production ? 'production' : 'development') +
+  (process.env.VITE_PFP_MODEL === 'quantized' ? '-quantized' : '');
 const url = 'http://127.0.0.1:4173';
 
 export default defineConfig({

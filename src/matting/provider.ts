@@ -1,6 +1,6 @@
 import { layer, type PortraitAssets } from '../render/canvas.ts';
 import { fitMattingInput, matteRGBA, normalizeRGB } from './pixels.ts';
-import model from './model.json';
+import { selectedModel } from './selected-model.ts';
 import type { Request, Response } from './worker.ts';
 
 export interface MattingProvider {
@@ -60,7 +60,7 @@ export class ModnetProvider implements MattingProvider {
       input.fillRect(0, 0, size, size);
       input.drawImage(image.source, fit.x, fit.y, fit.width, fit.height);
       const rgb = normalizeRGB(input.getImageData(0, 0, size, size).data);
-      const modelUrl = new URL(`${import.meta.env.BASE_URL}models/${model.filename}`, document.baseURI).href;
+      const modelUrl = new URL(`${import.meta.env.BASE_URL}models/${selectedModel.filename}`, document.baseURI).href;
       const { width, height, alpha } = await this.run({ modelUrl, size, rgb }, signal);
       signal.throwIfAborted();
       const mask = layer(width, height);

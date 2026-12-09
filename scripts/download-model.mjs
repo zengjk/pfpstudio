@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile, rename } from 'node:fs/promises';
-import model from '../src/matting/model.json' with { type: 'json' };
+import manifest from '../src/matting/model.json' with { type: 'json' };
 
+const variant = process.argv[2] ?? 'fp32';
+if (variant !== 'fp32' && variant !== 'quantized') throw new Error('Choose fp32 or quantized.');
+const model = variant === 'quantized' ? manifest.quantized : manifest;
 const target = new URL(`../public/models/${model.filename}`, import.meta.url);
 const temp = new URL(`../public/models/${model.filename}.${process.pid}.partial`, import.meta.url);
 const response = await fetch(model.url);

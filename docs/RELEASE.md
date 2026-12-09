@@ -22,6 +22,21 @@ Browser suites ran on the VPS because the local sandbox denied Vite’s loopback
 
 The Playwright workflow is configured for Chromium, Firefox, WebKit, an emulated iPhone 13 and an emulated Pixel 7. The Pixel profile checks two-touch transform and grouped undo via Chromium’s DevTools Protocol. Run `npm run test:e2e` against the development server, or `PFP_E2E_BUILD=1 npm run test:e2e` against a production build. Real-device iOS and Android coverage is still pending, including the mobile front-camera file picker. Browser camera availability and returned file format depend on the device.
 
+### Desktop Chromium performance on the VPS
+
+The Playwright report at `495f953` recorded the following single-run timings.
+
+| Measurement | Development | Production |
+| --- | ---: | ---: |
+| Slider input to two animation frames | 52.6 ms | 59.0 ms |
+| Automated drag, 12 input steps | 869 ms | 626 ms |
+| 2048 px PNG download | 1.03 s | 0.89 s |
+| Astronaut import to matte ready | 3.92 s | 5.91 s |
+| Cached-model rerun after an offline reload | — | 3.95 s |
+
+The slider and export measurements were below the 100 ms and 3 s desktop targets on this run. The import and offline rerun timings include model session setup and browser work, so they do not isolate the under-5-second post-initialization target. The drag timing includes Playwright input overhead and cannot establish frame rate. Mobile latency, memory, and matte quality across a representative portrait set still need measurement.
+
+
 ## P1 coverage
 
 Desktop Chromium verified portable ZIP project restore, template batch export, and offline shell reload. Optional automatic face positioning uses the YuNet detector described below.

@@ -193,3 +193,23 @@ test('oversized and unsupported imports preserve the existing canvas', async ({ 
   await expect(page.getByRole('status')).toHaveText(/JPEG, PNG or WebP/);
   expect(await preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())).toBe(before);
 });
+
+test('scrolling the inspector keeps the canvas and tools in view on a phone', async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith('mobile'), 'Phone layout check.');
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Editor tools' });
+  await nav.getByRole('button', { name: 'Color' }).click();
+  const canvas = page.locator('canvas[aria-label="Portrait preview"]');
+  await expect(canvas).toHaveAttribute('width', '512');
+  const before = await canvas.boundingBox();
+  expect(before?.height).toBeGreaterThan(0);
+  const inspector = page.getByRole('complementary', { name: 'Color' });
+  const scrolled = await inspector.evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+  expect(await canvas.boundingBox()).toEqual(before);
+  const toolbar = (await nav.boundingBox())!;
+  expect(toolbar.y + toolbar.height).toBeLessThanOrEqual((page.viewportSize()?.height ?? 0) + 1);
+});

@@ -369,7 +369,9 @@ function App() {
         {tools.map(item => <button key={item} aria-pressed={tool === item} onClick={() => setTool(item)}>{item}</button>)}
       </nav>
       <section className="viewport" aria-label="Canvas">
-        <div className={avatar && view === 'design' ? 'paper avatar' : 'paper'}>
+        <div className="canvas-region">
+          <div className={avatar && view === 'design' ? 'paper avatar' : 'paper'}
+            style={{ width: `min(100cqw, calc(100cqh * ${view === 'design' ? design.aspectRatio : 1}), 640px)` }}>
           <canvas ref={preview} aria-label="Portrait preview" className={brush && view === 'matte' ? 'painting' : tool === 'Photo' && view === 'design' ? 'transforming' : ''}
             onPointerDown={event => {
               if (event.button !== 0) return;
@@ -412,6 +414,7 @@ function App() {
             onPointerCancel={event => { finishStroke(event, false); finishPose(event, false); }}
             onLostPointerCapture={event => { finishStroke(event, false); finishPose(event, false); }}
           />
+          </div>
         </div>
         <label><input type="checkbox" checked={avatar} onChange={event => setAvatar(event.target.checked)} /> Circle preview</label>
       </section>

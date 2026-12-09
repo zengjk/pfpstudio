@@ -117,7 +117,7 @@ test('non-square JPEG uses the longest edge and excludes metadata segments', asy
   await page.goto('/');
   const tools = page.getByRole('navigation', { name: 'Editor tools' });
   await tools.getByRole('button', { name: 'Shape' }).click();
-  await page.getByLabel('Aspect ratio', { exact: true }).fill('2');
+  await page.getByLabel('Aspect ratio', { exact: true }).press('End');
   await tools.getByRole('button', { name: 'Export' }).click();
   await page.getByLabel('Format', { exact: true }).selectOption('image/jpeg');
   await page.getByLabel('Longest edge', { exact: true }).selectOption('512');
@@ -141,5 +141,5 @@ test('non-square JPEG uses the longest edge and excludes metadata segments', asy
     bitmap.close();
     return dimensions;
   }, bytes.toString('base64'));
-  expect(dimensions).toEqual([512, 256]);
+  expect(dimensions).toEqual([512, 128]);
 });

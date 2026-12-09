@@ -16,6 +16,8 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
   });
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
+  const production = process.env.PFP_E2E_BUILD === '1';
+  if (production) await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   const tools = page.getByRole('navigation', { name: 'Editor tools' });
   await tools.getByRole('button', { name: 'Cutout' }).click();
   const report = [];
@@ -42,6 +44,23 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
   }
   expect(requests.filter(({ method, url }) => method !== 'GET' || new URL(url).origin !== 'http://127.0.0.1:4173')).toEqual([]);
   expect(requests.filter(({ url }) => new URL(url).pathname.endsWith('/modnet.onnx'))).toHaveLength(1);
+  if (production) {
+    const context = page.context();
+    await context.setOffline(true);
+    try {
+      await page.reload();
+      await tools.getByRole('button', { name: 'Cutout' }).click();
+      const start = performance.now();
+      await page.getByRole('button', { name: 'Run automatic cutout' }).click();
+      await expect(page.getByRole('status')).toHaveText('Cutout ready', { timeout: 35_000 });
+      await info.attach('offline-matting-timing.json', {
+        body: JSON.stringify({ elapsedMs: Math.round(performance.now() - start) }),
+        contentType: 'application/json',
+      });
+    } finally {
+      await context.setOffline(false);
+    }
+  }
   expect(errors).toEqual([]);
   await info.attach('portrait-matting-timings.json', { body: JSON.stringify(report, null, 2), contentType: 'application/json' });
 });

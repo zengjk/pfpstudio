@@ -25,7 +25,9 @@ Portable ZIP projects and the offline shell are implemented and awaiting browser
 ## Renderer measurements
 
 A Node.js 22.22.0 run on this workspace measured the isolated distance field plus outline alpha pass on a synthetic disk. It took 50 ms at 512 × 512 and 312 ms at 2048 × 2048. These single-run measurements exclude browser readback, clipping, canvas compositing and encoding. The browser caches transformed portrait pixels and distance fields across changes to the background, outline paint and foreground color. Full editor and export latency still need measurement.
+ The browser performance test records slider-to-frame, automated drag and 2048-pixel download timings. The drag measurement includes Playwright input overhead and does not establish a renderer frame rate.
 
 For the real-model benchmark, place authorized opaque JPEG, PNG or WebP portraits outside the repository and run `PFP_PORTRAITS=/absolute/path npm run test:e2e -- matting.spec.ts` after downloading the model and browsers. The test attaches per-fixture import-to-matte timings and pixel coverage. Compare the cold first run separately from warm runs. Visual review of hair, occlusions, lighting, and model alternatives remains required.
+The production form of the benchmark also reloads offline and reprocesses the restored project using the cached model and WASM assets.
 
 JPEG exports composite transparent canvas areas over white. PNG and JPEG are encoded from a fresh render and have ancillary PNG chunks and JPEG metadata segments removed. Clipboard export sends PNG through the browser's Clipboard API. Custom longest-edge sizes are limited to 64–2048 px.

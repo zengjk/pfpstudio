@@ -16,3 +16,9 @@ test('pinch and twist keep the subject anchored to the moving gesture center', (
     x: .5, y: .4, scale: 2, rotation: 90,
   });
 });
+
+test('drags retain the same position range the inspector can display', () => {
+  const start = [{ x: 0, y: 0 }];
+  const finish = [{ x: -2000, y: 2000 }];
+  assert.deepEqual(transformPose(pose, start, finish, 200, 100), { ...pose, x: -1, y: 2 });
+});

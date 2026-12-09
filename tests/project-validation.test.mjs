@@ -27,3 +27,11 @@ test('accepts a reusable custom path and validates the clipping angle', () => {
   assert(!validDesign({ ...design, background: { ...design.background, path: '<svg />' } }));
   assert(!validDesign({ ...design, subject: { ...design.subject, clipAngle: -10 } }));
 });
+
+test('long locally edited brush sessions remain eligible for restore', () => {
+  const points = Array.from({ length: 20_001 }, (_, index) => ({ x: (index % 100) / 100, y: .5 }));
+  assert(validRefinement({
+    feather: 0, contraction: 0,
+    strokes: [{ mode: 'erase', radius: .02, softness: .4, points }],
+  }));
+});

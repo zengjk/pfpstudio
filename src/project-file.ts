@@ -6,19 +6,27 @@ const manifest = 'project.json';
 const original = 'assets/original';
 const matte = 'assets/subject-mask.png';
 const maxSize = 64 * 1024 * 1024;
+const maxManifestSize = 4 * 1024 * 1024;
 
 export async function packProject(project: SavedProject) {
-  const files: Record<string, Uint8Array> = {
-    [manifest]: new TextEncoder().encode(JSON.stringify({
-      version: project.version,
-      design: project.design,
-      refinement: project.refinement,
-      originalType: project.original?.type,
-    })),
-  };
+  if (project.version !== 1 || !validDesign(project.design) || !validRefinement(project.refinement)) {
+    throw new Error('The current settings cannot be saved as a portable project.');
+  }
+  const settings = new TextEncoder().encode(JSON.stringify({
+    version: project.version,
+    design: project.design,
+    refinement: project.refinement,
+    originalType: project.original?.type,
+  }));
+  if (settings.length > maxManifestSize) throw new Error('The project settings exceed 4 MB.');
+  if (settings.length + (project.original?.size ?? 0) + (project.matte?.size ?? 0) > maxSize) {
+    throw new Error('This project exceeds the 64 MB limit.');
+  }
+  const files: Record<string, Uint8Array> = { [manifest]: settings };
   if (project.original) files[original] = new Uint8Array(await project.original.arrayBuffer());
   if (project.matte) files[matte] = new Uint8Array(await project.matte.arrayBuffer());
   const bytes = zipSync(files, { level: 0 });
+  if (bytes.length > maxSize) throw new Error('This project exceeds the 64 MB limit.');
   return new Blob([bytes], { type: 'application/zip' });
 }
 
@@ -29,7 +37,7 @@ export async function unpackProject(file: Blob): Promise<SavedProject> {
     filter(entry) {
       if (![manifest, original, matte].includes(entry.name)) return false;
       expanded += entry.originalSize;
-      if (expanded > maxSize || (entry.name === manifest && entry.originalSize > 4 * 1024 * 1024)) {
+      if (expanded > maxSize || (entry.name === manifest && entry.originalSize > maxManifestSize)) {
         throw new Error('This project exceeds the unpacked size limit.');
       }
       return true;

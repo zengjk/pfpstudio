@@ -311,8 +311,8 @@ function App() {
       const original = assets.original;
       const matte = original ? await encodeBaseMatte(assets.matte) : undefined;
       download(await packProject({ version: 1, design, refinement, original, matte }), 'portrait.pfp');
-    } catch {
-      setMessage('Could not save the project file.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not save the project file.');
     }
   }
 

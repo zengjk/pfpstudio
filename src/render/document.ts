@@ -1,3 +1,4 @@
+import type { Detail } from './detail.ts';
 import type { Film } from './film.ts';
 
 export type RGB = readonly [number, number, number];
@@ -64,6 +65,7 @@ export interface Design {
     duotone: { dark: RGB; light: RGB; strength: number };
     color?: ColorAdjustments;
     film?: Film;
+    detail?: Detail;
     shadow?: typeof defaultShadow;
     glow?: typeof defaultGlow;
     offset?: typeof defaultOffset;

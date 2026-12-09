@@ -49,6 +49,8 @@ export function validDesign(value: unknown): value is Design {
         exposure: [-2, 2], sepia: [0, 1], grayscale: [0, 1] }))) return false;
   if (subject.film !== undefined && (!record(subject.film) ||
       !values(subject.film, { posterize: [0, 1], halftone: [0, 1], grain: [0, 1], fade: [0, 1] }))) return false;
+  if (subject.detail !== undefined && (!record(subject.detail) ||
+      !values(subject.detail, { blur: [0, 1], sharpness: [0, 1] }))) return false;
   if (!values(background, { x: [-.5, 1.5], y: [-.5, 1.5], width: [.05, 2], height: [.05, 2], rotation: [-180, 180] }) ||
       !['circle', 'ellipse', 'rectangle', 'rounded', 'arch', 'canvas', 'path'].some(shape => shape === background.shape)) return false;
   if (background.shape === 'path' && !isCustomPath(background.path)) return false;

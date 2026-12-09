@@ -26,6 +26,7 @@ function run(name, extra = {}) {
 }
 
 run('test');
+run('test:integration');
 run('typecheck');
 run('test:e2e', { PFP_E2E_BUILD: '0', PFP_PORTRAITS: corpus });
 run('test:e2e', { PFP_E2E_BUILD: '1', PFP_PORTRAITS: corpus });

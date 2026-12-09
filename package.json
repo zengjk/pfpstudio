@@ -15,7 +15,8 @@
     "test:e2e": "playwright test",
     "models:download": "node scripts/download-model.mjs",
     "fixtures:download": "node scripts/download-test-portrait.mjs",
-    "verify:release": "node scripts/verify-release.mjs"
+    "verify:release": "node scripts/verify-release.mjs",
+    "test:integration": "node --test tests/integration/*.test.mjs"
   },
   "dependencies": {
     "onnxruntime-web": "1.22.0",

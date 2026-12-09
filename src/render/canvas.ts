@@ -203,12 +203,29 @@ function renderPortrait(assets: PortraitAssets, subject: Design['subject'], widt
     const w = assets.width * fittedScale;
     const h = assets.height * fittedScale;
     const portrait = layer(width, height);
-    portrait.translate(x * width, y * height);
-    portrait.rotate(rotation * Math.PI / 180);
-    portrait.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+    function transform(context: CanvasRenderingContext2D) {
+      context.translate(x * width, y * height);
+      context.rotate(rotation * Math.PI / 180);
+      context.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+    }
+    const integerBounds = rotation === 0 && [x * width - w / 2, y * height - h / 2, w, h].every(Number.isInteger);
+    portrait.save();
+    transform(portrait);
     portrait.drawImage(assets.source, -w / 2, -h / 2, w, h);
     portrait.globalCompositeOperation = 'destination-in';
-    portrait.drawImage(assets.matte, -w / 2, -h / 2, w, h);
+    if (integerBounds) {
+      portrait.drawImage(assets.matte, -w / 2, -h / 2, w, h);
+      portrait.restore();
+    } else {
+      // A full-size alpha source clears any fractional image-edge coverage left
+      // outside the transformed draw rectangle by the rasterizer.
+      portrait.restore();
+      const mask = layer(width, height);
+      transform(mask);
+      mask.drawImage(assets.matte, -w / 2, -h / 2, w, h);
+      portrait.globalCompositeOperation = 'destination-in';
+      portrait.drawImage(mask.canvas, 0, 0);
+    }
     const pixels = portrait.getImageData(0, 0, width, height);
     cache = { assets, geometry, pixels, portrait };
     if (target) portraits.set(target, cache);

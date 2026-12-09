@@ -1,4 +1,6 @@
-import { defaultPattern, sunsetPop, type Design, type RGB } from './render/document.ts';
+import { defaultGlow, defaultOffset, defaultPattern, defaultShadow, defaultTexture, sunsetPop, type Design, type RGB } from './render/document.ts';
+
+import { neutralFilm } from './render/film.ts';
 
 interface Palette {
   name: string;
@@ -26,6 +28,41 @@ const palettes: Palette[] = [
   { name: 'Y2K', ink: [39, 39, 92], light: [244, 251, 255], start: '#9b79ff', end: '#6cf1e6', paper: '#e4e6ff', shape: 'ellipse', clip: 'bottom', angle: 35 },
 ];
 
+const treatments: Record<string, Partial<Design['subject']>> = {
+  'Clean Studio': { scale: .92, outline: { ...sunsetPop.subject.outline, width: 0 } },
+  Mono: { y: .58, outline: { ...sunsetPop.subject.outline, width: 0 }, film: { ...neutralFilm, grain: .2 } },
+  Riso: { outline: { ...sunsetPop.subject.outline, width: .01, color: '#fff0d9' }, film: { ...neutralFilm, halftone: .42 } },
+  Editorial: { y: .54, scale: .93, outline: { ...sunsetPop.subject.outline, width: .005, color: '#f9eddc' } },
+  'After Dark': { glow: { ...defaultGlow, color: '#b386fd', opacity: .7, blur: .038 }, outline: { ...sunsetPop.subject.outline, color: '#ded2ff', width: .008 } },
+  'Pop Art': { rotation: -6, outline: { ...sunsetPop.subject.outline, width: .027, color: '#fff1a2' },
+    offset: { ...defaultOffset, x: .026, y: .023, color: '#6618bc', opacity: .9 } },
+  Earth: { scale: .94, outline: { ...sunsetPop.subject.outline, width: .012, color: '#ece1cb' }, film: { ...neutralFilm, fade: .17 } },
+  'Soft Candy': { shadow: { ...defaultShadow, color: '#936db1', opacity: .23, blur: .026 },
+    outline: { ...sunsetPop.subject.outline, width: .015, softness: .003 } },
+  Acid: { rotation: 8, outline: { ...sunsetPop.subject.outline, color: '#e4ff69', width: .023 },
+    film: { ...neutralFilm, posterize: .25 } },
+  Blueprint: { scale: .97, outline: { ...sunsetPop.subject.outline, color: '#d1faff', width: .01 } },
+  Y2K: { y: .59, scale: .9, outline: { ...sunsetPop.subject.outline, color: '#faf8ff', width: .015 },
+    outerOutline: { color: '#83e7fa', width: .029, opacity: 1, softness: .002 } },
+};
+
+function templateFill(palette: Palette): Design['background']['fill'] {
+  if (palette.name === 'Riso' || palette.name === 'Blueprint') {
+    return { ...defaultPattern, paper: palette.end, ink: palette.start, size: palette.name === 'Blueprint' ? .12 : .28 };
+  }
+  if (palette.name === 'Earth') return { ...defaultTexture, color: palette.start, blend: 'multiply' };
+  if (palette.name === 'After Dark' || palette.name === 'Y2K') {
+    return {
+      type: 'radial', x: .39, y: .33, radius: .65,
+      stops: [{ position: 0, color: palette.start }, { position: 1, color: palette.end }],
+    };
+  }
+  return {
+    type: 'linear', angle: palette.angle,
+    stops: [{ position: 0, color: palette.start }, { position: 1, color: palette.end }],
+  };
+}
+
 export const templates: readonly Design[] = [sunsetPop, ...palettes.map((palette): Design => ({
   ...sunsetPop,
   name: palette.name,
@@ -34,14 +71,11 @@ export const templates: readonly Design[] = [sunsetPop, ...palettes.map((palette
     ...sunsetPop.background,
     shape: palette.shape,
     height: palette.shape === 'ellipse' ? .66 : .81,
-    fill: palette.name === 'Riso' ? { ...defaultPattern, paper: palette.end, ink: palette.start } : {
-      type: 'linear',
-      angle: palette.angle,
-      stops: [{ position: 0, color: palette.start }, { position: 1, color: palette.end }],
-    },
+    fill: templateFill(palette),
   },
   subject: {
     ...sunsetPop.subject,
+    ...treatments[palette.name],
     clip: palette.clip,
     duotone: { dark: palette.ink, light: palette.light, strength: 1 },
   },

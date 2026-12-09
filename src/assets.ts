@@ -1,7 +1,7 @@
 import { layer } from './render/canvas.ts';
 import { imageDimensions } from './image-header.ts';
 
-export async function decodePhoto(file: Blob) {
+export async function decodeImage(file: Blob) {
   if (file.size > 50 * 1024 * 1024) throw new Error('Choose an image smaller than 50 MB.');
   const declared = await imageDimensions(file);
   if (!declared.width || !declared.height || declared.width * declared.height > 32_000_000) {
@@ -12,6 +12,11 @@ export async function decodePhoto(file: Blob) {
     source.close();
     throw new Error('Choose an image smaller than 32 megapixels.');
   }
+  return source;
+}
+
+export async function decodePhoto(file: Blob) {
+  const source = await decodeImage(file);
   try {
     const scale = Math.min(1, 768 / Math.max(source.width, source.height));
     const matte = layer(Math.max(1, Math.round(source.width * scale)), Math.max(1, Math.round(source.height * scale)));

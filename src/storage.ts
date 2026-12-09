@@ -1,6 +1,6 @@
-import { decodePhoto } from './assets.ts';
+import { decodeImage, decodePhoto } from './assets.ts';
 import { imageDimensions } from './image-header.ts';
-import { layer, type PortraitAssets } from './render/canvas.ts';
+import { layer, type BackgroundPhoto, type PortraitAssets } from './render/canvas.ts';
 import { validDesign, validRefinement } from './project-validation.ts';
 import type { Design } from './render/document.ts';
 import type { Refinement } from './render/refinement.ts';
@@ -11,6 +11,7 @@ export interface SavedProject {
   refinement: Refinement;
   original?: Blob;
   matte?: Blob;
+  background?: Blob;
 }
 
 const storeName = 'projects';
@@ -47,7 +48,8 @@ export async function readProject(): Promise<SavedProject | undefined> {
         const value: SavedProject | undefined = request.result;
         if (value !== undefined && (!value || value.version !== 1 || !validDesign(value.design) ||
             !validRefinement(value.refinement) || (value.original !== undefined && !(value.original instanceof Blob)) ||
-            (value.matte !== undefined && !(value.matte instanceof Blob)))) {
+            (value.matte !== undefined && !(value.matte instanceof Blob)) ||
+            (value.background !== undefined && !(value.background instanceof Blob)))) {
           reject(new Error('Invalid or unsupported saved project.'));
         } else {
           resolve(value);
@@ -91,7 +93,7 @@ export function encodeBaseMatte(matte: CanvasImageSource) {
   return encoding;
 }
 
-export async function restoreAssets(project: SavedProject): Promise<PortraitAssets | undefined> {
+async function restorePortrait(project: SavedProject): Promise<PortraitAssets | undefined> {
   if (!project.original) return undefined;
   const assets = await decodePhoto(project.original);
   if (!project.matte) return assets;
@@ -110,6 +112,21 @@ export async function restoreAssets(project: SavedProject): Promise<PortraitAsse
     }
   } catch (error) {
     assets.source.close();
+    throw error;
+  }
+}
+
+
+export async function restoreAssets(project: SavedProject, fallback: PortraitAssets): Promise<PortraitAssets> {
+  const portrait = await restorePortrait(project);
+  let backgroundPhoto: BackgroundPhoto | undefined;
+  try {
+    if (project.background) {
+      backgroundPhoto = { original: project.background, image: await decodeImage(project.background) };
+    }
+    return backgroundPhoto ? { ...(portrait ?? fallback), backgroundPhoto } : portrait ?? fallback;
+  } catch (error) {
+    if (portrait?.source instanceof ImageBitmap) portrait.source.close();
     throw error;
   }
 }

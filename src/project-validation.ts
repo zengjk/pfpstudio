@@ -59,6 +59,7 @@ export function validDesign(value: unknown): value is Design {
   if (!record(fill)) return false;
   if (fill.type === 'transparent') return true;
   if (fill.type === 'solid') return color(fill.color) && (fill.opacity === undefined || values(fill, { opacity: [0, 1] }));
+  if (fill.type === 'photo') return values(fill, { x: [-1, 1], y: [-1, 1], scale: [1, 4], blur: [0, .1] });
   if (fill.type === 'pattern') return color(fill.paper) && color(fill.ink) &&
     values(fill, { size: [.05, .95], spacing: [.015, .25], angle: [0, 360] });
   if (fill.type === 'texture') return color(fill.color) &&

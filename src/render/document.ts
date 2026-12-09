@@ -42,6 +42,8 @@ export const defaultTexture = {
   blend: 'overlay' as TextureBlend,
 };
 
+export const defaultPhotoFill = { type: 'photo' as const, x: 0, y: 0, scale: 1, blur: 0 };
+
 export interface Design {
   schemaVersion: 1;
   name: string;
@@ -58,7 +60,7 @@ export interface Design {
     fill: { type: 'solid'; color: string; opacity?: number } |
       { type: 'linear'; angle: number; stops: Stop[] } |
       { type: 'radial'; x: number; y: number; radius: number; stops: Stop[] } |
-      typeof defaultPattern | typeof defaultTexture |
+      typeof defaultPattern | typeof defaultTexture | typeof defaultPhotoFill |
       { type: 'transparent' };
   };
   subject: {

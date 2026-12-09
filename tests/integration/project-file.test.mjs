@@ -15,15 +15,17 @@ const refinement = {
 };
 
 test('portable project round-trips editable settings, original bytes and the base matte', async () => {
-  const initial = { version: 1, design: sunsetPop, refinement, original: asset, matte: asset };
+  const initial = { version: 1, design: sunsetPop, refinement, original: asset, matte: asset, background: asset };
   const archive = await packProject(initial);
   const restored = await unpackProject(archive);
   assert.deepEqual(restored.design, sunsetPop);
   assert.deepEqual(restored.refinement, refinement);
   assert.equal(restored.original.type, 'image/png');
   assert.equal(restored.matte.type, 'image/png');
+  assert.equal(restored.background.type, 'image/png');
   assert.deepEqual(Buffer.from(await restored.original.arrayBuffer()), icon);
   assert.deepEqual(Buffer.from(await restored.matte.arrayBuffer()), icon);
+  assert.deepEqual(Buffer.from(await restored.background.arrayBuffer()), icon);
 });
 
 test('bad project data is rejected instead of opening with invalid settings', async () => {

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { createHistory, editHistory, redoHistory, undoHistory } from './history.ts';
 import { emptyRefinement, refinedAssets, type BaseMatte, type Point, type Stroke } from './render/refinement.ts';
 import { createRoot } from 'react-dom/client';
-import { decodePhoto } from './assets.ts';
+import { decodeImage, decodePhoto } from './assets.ts';
 import { render, type PortraitAssets } from './render/canvas.ts';
 import { demoPortrait } from './render/demo.ts';
-import { sunsetPop, type Design } from './render/document.ts';
+import { defaultPhotoFill, sunsetPop, type Design } from './render/document.ts';
 import { encodeBaseMatte, readProject, restoreAssets, writeProject } from './storage.ts';
 import { shiftPalette } from './palette.ts';
 import { templates } from './templates.ts';
@@ -48,8 +48,8 @@ function App() {
   const [customSize, setCustomSize] = useState(1536);
   const [exporting, setExporting] = useState(false);
   const exportRunning = useRef(false);
-  const retainedSource = useRef<ImageBitmap | null>(null);
-  const pendingClose = useRef<ImageBitmap | null>(null);
+  const retainedSources = useRef(new Set<ImageBitmap>());
+  const pendingClose = useRef(new Set<ImageBitmap>());
   const [quality, setQuality] = useState(.92);
   const [library, setLibrary] = useState(readLibrary);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -58,6 +58,8 @@ function App() {
   const picker = useRef<HTMLInputElement>(null);
   const projectPicker = useRef<HTMLInputElement>(null);
   const cameraPicker = useRef<HTMLInputElement>(null);
+  const backgroundPicker = useRef<HTMLInputElement>(null);
+  const backgroundRequest = useRef<AbortController | null>(null);
   const preview = useRef<HTMLCanvasElement>(null);
   const generation = useRef<AbortController | null>(null);
   const editedAssets = useMemo(() => refinedAssets(assets, refinement, draft), [assets, refinement, draft]);
@@ -68,12 +70,13 @@ function App() {
       try {
         const previous = await readProject();
         if (previous && !request.signal.aborted) {
-          const photo = await restoreAssets(previous);
+          const photo = await restoreAssets(previous, sample);
           if (request.signal.aborted) {
-            if (photo?.source instanceof ImageBitmap) photo.source.close();
+            if (photo.source instanceof ImageBitmap) photo.source.close();
+            photo.backgroundPhoto?.image.close();
             return;
           }
-          if (photo) setAssets(photo);
+          setAssets(photo);
           setHistory(createHistory({ design: previous.design, refinement: previous.refinement }));
           setSaved(true);
         }
@@ -95,7 +98,7 @@ function App() {
       try {
         const original = assets.original;
         const matte = original ? await encodeBaseMatte(assets.matte) : undefined;
-        await writeProject({ version: 1, design, refinement, original, matte }, request.signal);
+        await writeProject({ version: 1, design, refinement, original, matte, background: assets.backgroundPhoto?.original }, request.signal);
         if (!request.signal.aborted) setSaved(true);
       } catch {
         if (!request.signal.aborted) setStorageStatus('unavailable');
@@ -118,10 +121,39 @@ function App() {
     const source = assets.source;
     return () => {
       if (!(source instanceof ImageBitmap)) return;
-      if (retainedSource.current === source) pendingClose.current = source;
+      if (retainedSources.current.has(source)) pendingClose.current.add(source);
       else source.close();
     };
   }, [assets.source]);
+
+  useEffect(() => {
+    const source = assets.backgroundPhoto?.image;
+    return () => {
+      if (!source) return;
+      if (retainedSources.current.has(source)) pendingClose.current.add(source);
+      else source.close();
+    };
+  }, [assets.backgroundPhoto?.image]);
+
+  async function importBackground(file: File) {
+    backgroundRequest.current?.abort();
+    const request = new AbortController();
+    backgroundRequest.current = request;
+    setMessage('');
+    try {
+      const image = await decodeImage(file);
+      if (request.signal.aborted) {
+        image.close();
+        return;
+      }
+      setAssets(value => ({ ...value, backgroundPhoto: { image, original: file } }));
+      setDesign(value => value.background.fill.type === 'photo' ? value : {
+        ...value, background: { ...value.background, fill: defaultPhotoFill },
+      });
+    } catch (error) {
+      if (!request.signal.aborted) setMessage(error instanceof Error ? error.message : 'Could not open the background photo.');
+    }
+  }
 
   function setDesign(edit: (design: Design) => Design) {
     const editGroup = group.current;
@@ -193,7 +225,7 @@ function App() {
       const { modnet } = await import('./matting/instance.ts');
       const matte = await modnet.segment(photo, request.signal);
       if (request.signal.aborted) return;
-      setAssets({ ...photo, matte });
+      setAssets(value => ({ ...value, matte }));
       setStatus('ready');
     } catch (error) {
       if (request.signal.aborted) return;
@@ -219,7 +251,7 @@ function App() {
       setDraft(null);
       setPose(null);
       setGuides({});
-      setAssets(photo);
+      setAssets(value => ({ ...photo, backgroundPhoto: value.backgroundPhoto }));
       setHistory(value => createHistory({ ...value.current, refinement: emptyRefinement }));
       setView('design');
       if (photo.hasAlpha) setStatus('manual');
@@ -315,13 +347,14 @@ function App() {
       const { packProject } = await import('./project-file.ts');
       const original = assets.original;
       const matte = original ? await encodeBaseMatte(assets.matte) : undefined;
-      download(await packProject({ version: 1, design, refinement, original, matte }), 'portrait.pfp');
+      download(await packProject({ version: 1, design, refinement, original, matte, background: assets.backgroundPhoto?.original }), 'portrait.pfp');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not save the project file.');
     }
   }
 
   async function openProjectFile(file: File) {
+    backgroundRequest.current?.abort();
     generation.current?.abort();
     const request = new AbortController();
     generation.current = request;
@@ -329,14 +362,15 @@ function App() {
     try {
       const { unpackProject } = await import('./project-file.ts');
       const project = await unpackProject(file);
-      const photo = await restoreAssets(project);
+      const photo = await restoreAssets(project, sample);
       if (request.signal.aborted) {
-        if (photo?.source instanceof ImageBitmap) photo.source.close();
+        if (photo.source instanceof ImageBitmap) photo.source.close();
+        photo.backgroundPhoto?.image.close();
         return;
       }
       activeStroke.current = null;
       gesture.current = null;
-      setAssets(photo ?? sample);
+      setAssets(photo);
       setHistory(createHistory({ design: project.design, refinement: project.refinement }));
       setDraft(null);
       setPose(null);
@@ -357,7 +391,8 @@ function App() {
       return;
     }
     exportRunning.current = true;
-    if (editedAssets.source instanceof ImageBitmap) retainedSource.current = editedAssets.source;
+    if (editedAssets.source instanceof ImageBitmap) retainedSources.current.add(editedAssets.source);
+    if (editedAssets.backgroundPhoto) retainedSources.current.add(editedAssets.backgroundPhoto.image);
     setExporting(true);
     try {
       if (mode === 'clipboard') {
@@ -383,9 +418,9 @@ function App() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not export the image.');
     } finally {
-      retainedSource.current = null;
-      pendingClose.current?.close();
-      pendingClose.current = null;
+      retainedSources.current.clear();
+      for (const source of pendingClose.current) source.close();
+      pendingClose.current.clear();
       exportRunning.current = false;
       setExporting(false);
     }
@@ -475,7 +510,7 @@ function App() {
       </section>
       <aside aria-label={tool}>
         <h1>{tool}</h1>
-        <input hidden ref={picker} type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
+        <input hidden ref={picker} data-portrait-photo type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file) void importPhoto(file);
@@ -484,6 +519,11 @@ function App() {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file) void importPhoto(file);
+        }} />
+        <input hidden ref={backgroundPicker} type="file" accept="image/jpeg,image/png,image/webp" data-background-photo onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void importBackground(file);
         }} />
         <input hidden ref={projectPicker} type="file" accept=".pfp" onChange={event => {
           const file = event.currentTarget.files?.[0];
@@ -510,7 +550,7 @@ function App() {
           <label>Preview <select value={view} onChange={event => setView(event.target.value as typeof view)}>
             <option value="design">Design</option><option value="before">Original</option><option value="foreground">Foreground</option><option value="matte">Alpha</option>
           </select></label>
-          <button disabled={assets === sample || status === 'loading'} onClick={() => {
+          <button disabled={!assets.original || status === 'loading'} onClick={() => {
             generation.current?.abort();
             const request = new AbortController();
             generation.current = request;
@@ -546,7 +586,7 @@ function App() {
             onChange={clipAngle => subject({ clipAngle })} />}
           <Range label="Pop-out boundary" value={design.subject.boundary} min={0} max={1} onChange={boundary => subject({ boundary })} />
         </>}
-        {tool === 'Shape' && <ShapePanel design={design} change={setDesign} />}
+        {tool === 'Shape' && <ShapePanel design={design} change={setDesign} choosePhoto={() => backgroundPicker.current?.click()} />}
         {tool === 'Color' && <ColorPanel subject={design.subject} change={subject} />}
         {tool === 'Effects' && <EffectsPanel subject={design.subject} change={subject} />}
         {tool === 'Templates' && <>

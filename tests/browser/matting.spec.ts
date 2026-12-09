@@ -23,7 +23,7 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
   const report = [];
   for (const name of files) {
     const start = performance.now();
-    await page.locator('input[accept*=jpeg]').setInputFiles(join(corpus!, name));
+    await page.locator('input[data-portrait-photo]').setInputFiles(join(corpus!, name));
     await expect(page.getByRole('status')).toHaveText('Cutout ready', { timeout: 35_000 });
     const elapsedMs = Math.round(performance.now() - start);
     await page.getByLabel('Preview', { exact: true }).selectOption('matte');
@@ -90,7 +90,7 @@ test.describe('request interception', () => {
       context.fillRect(0, 0, image.width, image.height);
       return image.toDataURL('image/png').split(',')[1];
     });
-    await page.locator('input[accept*=jpeg]').setInputFiles({
+    await page.locator('input[data-portrait-photo]').setInputFiles({
       name: 'opaque.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64'),
     });
     try {

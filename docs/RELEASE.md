@@ -20,7 +20,7 @@ The Playwright workflow is configured for Chromium, Firefox, WebKit, an emulated
 
 ## P1 coverage
 
-Portable ZIP projects, template batch export and the offline shell are implemented and awaiting browser verification. Automatic face positioning, group subject selection, HEIC, photo fills remain open.
+Portable ZIP projects, template batch export and the offline shell are implemented and awaiting browser verification. Automatic face positioning, group subject selection, HEIC remain open.
 
 ## Renderer measurements
 
@@ -63,3 +63,5 @@ The quantized reports use distinct output directories and include the artifact f
 A TypeScript 5.8.3 compiler retrieved from the Deno v2.3.0 source tree transpiled all 38 application, configuration, and browser-test TypeScript files, including TSX, with zero syntax diagnostics. A separate strict semantic check of 21 source modules using the matching ES2022 and DOM declarations returned zero diagnostics. The semantic check excluded the React UI and modules requiring unavailable package declarations, including the ONNX provider and ZIP integration. The configured full-project `npm run typecheck` still requires installed npm dependencies. [Compiler provenance](https://github.com/denoland/deno/blob/v2.3.0/cli/tsc/00_typescript.js)
 
 A subsequent offline check covered all 32 application modules, including the React UI, ONNX worker and ZIP integration. It used the recovered TypeScript 5.8.3 compiler with upstream React/React DOM and CSS declarations, Vite 6.3.6 client declarations, ONNX Runtime 1.22.0 sources and fflate 0.8.2 sources. No diagnostics pointed to application files. The reconstructed dependency tree itself emitted 182 diagnostics, and the React declarations came from DefinitelyTyped rather than the installed package versions. This is additional source-level evidence. The normal npm typecheck and production build remain open.
+
+The optional background photo is stored separately from the portrait and mask in IndexedDB and portable projects. Photo-fill blur uses the browser Canvas 2D filter when available.

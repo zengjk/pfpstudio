@@ -33,7 +33,7 @@ test('pop-out preview, brush history, templates, autosave and transparent export
     context.fillRect(8, 8, 48, 48);
     return source.toDataURL('image/png').split(',')[1];
   });
-  await page.locator('input[type=file][accept*=jpeg]').setInputFiles({
+  await page.locator('input[data-portrait-photo]').setInputFiles({
     name: 'synthetic.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
   });
   await expect(page.getByText('Saved on this device')).toBeVisible();
@@ -183,7 +183,7 @@ test('oversized and unsupported imports preserve the existing canvas', async ({ 
   const preview = page.locator('canvas[aria-label="Portrait preview"]');
   await expect(preview).toHaveAttribute('width', '512');
   const before = await preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
-  const picker = page.locator('input[accept*=jpeg]');
+  const picker = page.locator('input[data-portrait-photo]');
   const oversizedHeader = Buffer.from([
     137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
     0, 0, 32, 0, 0, 0, 32, 0,
@@ -402,4 +402,24 @@ test('production document blocks an off-origin fetch before it reaches the netwo
   }, probe);
   expect(directive).toBe('connect-src');
   expect(networkReached).toBe(false);
+});
+
+test('a background photo is rendered, saved separately and restored', async ({ page }) => {
+  await page.goto('/');
+  const tools = page.getByRole('navigation', { name: 'Editor tools' });
+  await tools.getByRole('button', { name: 'Shape' }).click();
+  await page.getByLabel('Shape', { exact: true }).selectOption('canvas');
+  await page.getByLabel('Fill', { exact: true }).selectOption('photo');
+  const fixture = await readFile(new URL('../../public/icon-192.png', import.meta.url));
+  await page.locator('[data-background-photo]').setInputFiles({
+    name: 'background.png', mimeType: 'image/png', buffer: fixture,
+  });
+  const preview = page.locator('canvas[aria-label="Portrait preview"]');
+  const color = () => preview.evaluate((element: HTMLCanvasElement) =>
+    [...element.getContext('2d')!.getImageData(64, 64, 1, 1).data]);
+  await expect.poll(color).toEqual([23, 23, 21, 255]);
+  await expect(page.getByText('Saved on this device')).toBeVisible();
+  await page.reload();
+  await expect(preview).toHaveAttribute('width', '512');
+  await expect.poll(color).toEqual([23, 23, 21, 255]);
 });

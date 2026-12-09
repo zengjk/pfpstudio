@@ -6,7 +6,13 @@ import { defaultGlow, defaultOffset, defaultOuterOutline, defaultShadow, isCusto
 import { adjustColor, clipCoverage, clippingPlane, mapDuotone, renderDimensions } from './pixels.ts';
 import { paintOutline, silhouetteDistances } from './distance.ts';
 
+export interface BackgroundPhoto {
+  image: ImageBitmap;
+  original: Blob;
+}
+
 export interface PortraitAssets {
+  backgroundPhoto?: BackgroundPhoto;
   source: CanvasImageSource;
   original?: Blob;
   matte: CanvasImageSource;
@@ -86,7 +92,7 @@ function shapePath(shape: Design['background'], width: number, height: number) {
 function backgroundPaint(ctx: CanvasRenderingContext2D, background: Design['background']) {
   const fill = background.fill;
   if (fill.type === 'solid') return fill.color;
-  if (fill.type === 'transparent') return 'transparent';
+  if (fill.type === 'transparent' || fill.type === 'photo') return 'transparent';
   const { width, height } = ctx.canvas;
   const unit = Math.min(width, height);
   const cx = background.shape === 'canvas' ? width / 2 : background.x * width;
@@ -203,6 +209,24 @@ export function render(design: Design, assets: PortraitAssets, size: number, tar
   if (design.background.fill.type === 'solid') ctx.globalAlpha = design.background.fill.opacity ?? 1;
   ctx.fill(path);
   ctx.globalAlpha = 1;
+  const fill = design.background.fill;
+  if (fill.type === 'photo' && assets.backgroundPhoto) {
+    const { image } = assets.backgroundPhoto;
+    const unit = Math.min(width, height);
+    const shape = design.background;
+    const full = shape.shape === 'canvas';
+    const w = full ? width : shape.width * unit;
+    const h = full ? height : (shape.shape === 'circle' ? shape.width : shape.height) * unit;
+    const cover = Math.max(w / image.width, h / image.height) * fill.scale;
+    ctx.save();
+    ctx.clip(path);
+    ctx.translate((full ? .5 : shape.x) * width, (full ? .5 : shape.y) * height);
+    if (!full) ctx.rotate(shape.rotation * Math.PI / 180);
+    if (fill.blur && typeof ctx.filter === 'string') ctx.filter = `blur(${fill.blur * unit}px)`;
+    ctx.drawImage(image, fill.x * w - image.width * cover / 2, fill.y * h - image.height * cover / 2,
+      image.width * cover, image.height * cover);
+    ctx.restore();
+  }
 
   const subject = design.subject;
   const unit = Math.min(width, height);

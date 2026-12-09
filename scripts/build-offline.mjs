@@ -31,6 +31,7 @@ export async function buildOffline(root = 'dist') {
 const prefix = 'pfp-studio:' + self.registration.scope + ':';
 const version = prefix + ${JSON.stringify(version)};
 const shell = ${JSON.stringify(shell.map(name => './' + name))};
+const shellUrls = new Set(shell.map(name => new URL(name, self.registration.scope).href));
 const resources = new Set(${JSON.stringify(all)}.map(name => new URL(name, self.registration.scope).href));
 const index = new URL('index.html', self.registration.scope).href;
 
@@ -55,6 +56,12 @@ self.addEventListener('fetch', event => {
     if (request.mode === 'navigate') return (await cache.match(index)) ?? fetch(request);
     const cached = await cache.match(request);
     if (cached) return cached;
+    // The static shell is built once per release, irrespective of an Origin header.
+    // Module/style requests can carry a different Origin header from the install-time prefetch.
+    if (shellUrls.has(request.url)) {
+      const shellEntry = await cache.match(request, { ignoreVary: true });
+      if (shellEntry?.headers.get('vary')?.trim().toLowerCase() === 'origin') return shellEntry;
+    }
     const response = await fetch(request);
     if (response.ok && response.status === 200) await cache.put(request, response.clone()).catch(() => {});
     return response;

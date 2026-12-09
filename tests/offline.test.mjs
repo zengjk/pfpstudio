@@ -14,6 +14,7 @@ test('production worker precaches its shell, caches WASM on demand and ignores u
   await writeFile(join(directory, 'dist/index.html'), '<title>PFP Studio</title>');
   await writeFile(join(directory, 'dist/assets/runtime.wasm'), 'test wasm bytes');
   await writeFile(join(directory, 'dist/assets/editor.js'), 'console.log("editor");');
+  await writeFile(join(directory, 'dist/assets/non-origin-variant.css'), 'body {}');
   await buildOffline(join(directory, 'dist'));
 
   const scope = 'https://example.test/editor/';
@@ -27,7 +28,9 @@ test('production worker precaches its shell, caches WASM on demand and ignores u
   const scopeUrl = value => new URL(typeof value === 'string' ? value : value.url, scope).href;
   async function network(request) {
     assert(online, 'network should not be needed offline');
-    return new Response('fetched:' + scopeUrl(request));
+    const url = scopeUrl(request);
+    const vary = url.endsWith('editor.js') ? 'Origin' : url.endsWith('.css') ? 'Accept-Language' : undefined;
+    return new Response('fetched:' + url, vary ? { headers: { Vary: vary } } : undefined);
   }
 
   runInNewContext(await readFile(join(directory, 'dist/sw.js'), 'utf8'), {
@@ -48,16 +51,21 @@ test('production worker precaches its shell, caches WASM on demand and ignores u
           async addAll(urls) {
             for (const url of urls) entries.set(scopeUrl(url), await network(url));
           },
-          async match(request) { return entries.get(scopeUrl(request))?.clone(); },
+          async match(request, { ignoreVary = false } = {}) {
+            const response = entries.get(scopeUrl(request));
+            const vary = response?.headers.get('vary');
+            if (!ignoreVary && vary && request.headers?.has(vary)) return undefined;
+            return response?.clone();
+          },
           async put(request, response) { entries.set(scopeUrl(request), response); },
         };
       },
     },
   });
   const lifecycle = type => new Promise(resolve => handlers.get(type)({ waitUntil: resolve }));
-  const request = (url, method = 'GET', mode = 'cors') => {
+  const request = (url, method = 'GET', mode = 'cors', headers) => {
     let response;
-    handlers.get('fetch')({ request: { url, method, mode }, respondWith(value) { response = value; } });
+    handlers.get('fetch')({ request: { url, method, mode, headers }, respondWith(value) { response = value; } });
     return response;
   };
 
@@ -74,6 +82,10 @@ test('production worker precaches its shell, caches WASM on demand and ignores u
   online = false;
   assert.equal(await (await request(scope, 'GET', 'navigate')).text(), 'fetched:' + scope + 'index.html');
   assert.equal(await (await request(scope + 'assets/runtime.wasm')).text(), 'fetched:' + scope + 'assets/runtime.wasm');
+  assert.equal(await (await request(scope + 'assets/editor.js', 'GET', 'cors',
+    new Headers({ Origin: 'https://example.test' }))).text(), 'fetched:' + scope + 'assets/editor.js');
+  await assert.rejects(request(scope + 'assets/non-origin-variant.css', 'GET', 'cors',
+    new Headers({ 'Accept-Language': 'fr' })), /network should not be needed offline/);
   assert.equal(request(scope + 'assets/editor.js', 'POST'), undefined);
   assert.equal(request('https://unrelated.test/portrait'), undefined);
   assert.equal(request(scope + 'unknown-photo.jpg'), undefined);

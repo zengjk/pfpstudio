@@ -132,7 +132,8 @@ test('real YuNet frames the detected face as one undoable edit', async ({ page }
   await expect.poll(async () => Number(await scale.inputValue()), { timeout: 15_000 }).toBeCloseTo(1.48, 1);
   const framedScale = await scale.inputValue();
   const framedVertical = await vertical.inputValue();
-  expect(Number(framedVertical)).toBeCloseTo(.78, 2);
+  // Browser resampling can shift the detected box by one slider step.
+  expect(Math.abs(Number(framedVertical) - .78)).toBeLessThan(.015);
 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(scale).toHaveValue(previousScale);

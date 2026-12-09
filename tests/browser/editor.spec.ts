@@ -63,7 +63,7 @@ test('pop-out preview, brush history, templates, autosave and transparent export
   await editor.getByRole('button', { name: 'Export' }).click();
   await page.getByLabel('Longest edge').selectOption('512');
   const downloading = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download' }).click();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
   const download = await downloading;
   const path = await download.path();
   expect(path).toBeTruthy();
@@ -125,10 +125,10 @@ test('non-square JPEG uses the longest edge and excludes metadata segments', asy
   await tools.getByRole('button', { name: 'Shape' }).click();
   await page.getByLabel('Aspect ratio', { exact: true }).press('End');
   await tools.getByRole('button', { name: 'Export' }).click();
-  await page.getByLabel('Format', { exact: true }).selectOption('image/jpeg');
-  await page.getByLabel('Longest edge', { exact: true }).selectOption('512');
+  await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption('image/jpeg');
+  await page.getByRole('combobox', { name: 'Longest edge', exact: true }).selectOption('512');
   const waiting = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download' }).click();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
   const download = await waiting;
   const bytes = await readFile((await download.path())!);
   expect([...bytes.subarray(0, 2)]).toEqual([255, 216]);
@@ -172,7 +172,7 @@ for (const method of ['drop', 'paste'] as const) {
     }, method);
     await page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Cutout' }).click();
     await expect(page.getByRole('button', { name: 'Run automatic cutout' })).toBeEnabled();
-    await page.getByLabel('Preview', { exact: true }).selectOption('matte');
+    await page.getByRole('combobox', { name: 'Preview', exact: true }).selectOption('matte');
     const alpha = await page.locator('canvas[aria-label="Portrait preview"]').evaluate((canvas: HTMLCanvasElement) => {
       const context = canvas.getContext('2d')!;
       return [context.getImageData(256, 256, 1, 1).data[3], context.getImageData(20, 20, 1, 1).data[3]];
@@ -343,7 +343,7 @@ test('non-square designs show a circular crop without changing the design canvas
   await expect(canvas).toHaveAttribute('width', '512');
   await expect(canvas).toHaveAttribute('height', '128');
   await page.getByLabel('Circle preview').check();
-  await expect(page.locator('.paper')).toHaveCSS('clip-path', 'circle(closest-side)');
+  await expect(page.locator('.paper')).toHaveCSS('clip-path', /^circle\((?:closest-side)?\)$/);
   await expect(canvas).toHaveAttribute('width', '512');
   await expect(canvas).toHaveAttribute('height', '128');
 });
@@ -411,8 +411,8 @@ test('a background photo is rendered, saved separately and restored', async ({ p
   await page.goto('/');
   const tools = page.getByRole('navigation', { name: 'Editor tools' });
   await tools.getByRole('button', { name: 'Shape' }).click();
-  await page.getByLabel('Shape', { exact: true }).selectOption('canvas');
-  await page.getByLabel('Fill', { exact: true }).selectOption('photo');
+  await page.getByRole('combobox', { name: 'Shape', exact: true }).selectOption('canvas');
+  await page.getByRole('combobox', { name: 'Fill', exact: true }).selectOption('photo');
   const fixture = await readFile(new URL('../../public/icon-192.png', import.meta.url));
   await page.locator('[data-background-photo]').setInputFiles({
     name: 'background.png', mimeType: 'image/png', buffer: fixture,

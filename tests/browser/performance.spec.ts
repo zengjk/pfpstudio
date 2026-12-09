@@ -30,7 +30,7 @@ test('records editor interaction and 2048-pixel export timings', async ({ page }
   await page.getByLabel('Longest edge').selectOption('2048');
   const download = page.waitForEvent('download');
   const exportStarted = performance.now();
-  await page.getByRole('button', { name: 'Download' }).click();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
   await (await download).path();
   const exportMs = performance.now() - exportStarted;
   await info.attach('editor-timings.json', {

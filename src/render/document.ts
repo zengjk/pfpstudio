@@ -1,3 +1,5 @@
+import type { Film } from './film.ts';
+
 export type RGB = readonly [number, number, number];
 export const clipModes = ['free', 'full', 'top', 'bottom', 'left', 'right', 'angle'] as const;
 export type ClipMode = typeof clipModes[number];
@@ -48,6 +50,7 @@ export interface Design {
     clipAngle?: number;
     duotone: { dark: RGB; light: RGB; strength: number };
     color?: ColorAdjustments;
+    film?: Film;
     shadow?: typeof defaultShadow;
     outline: { color: string; width: number; opacity: number; softness: number };
   };

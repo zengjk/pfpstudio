@@ -1,3 +1,4 @@
+import { applyFilm } from './film.ts';
 import { defaultShadow, isCustomPath, type Design } from './document.ts';
 import { adjustColor, clipCoverage, clippingPlane, mapDuotone, renderDimensions } from './pixels.ts';
 import { paintOutline, silhouetteDistances } from './distance.ts';
@@ -108,15 +109,16 @@ function renderPortrait(assets: PortraitAssets, subject: Design['subject'], widt
     cache = { assets, geometry, pixels, portrait };
     if (target) portraits.set(target, cache);
   }
-  const color = JSON.stringify([subject.color, subject.duotone]);
+  const color = JSON.stringify([subject.color, subject.duotone, subject.film]);
   if (cache.color !== color) {
-    if (subject.color || subject.duotone.strength) {
+    if (subject.color || subject.duotone.strength || subject.film) {
       const image = cache.portrait.createImageData(width, height);
       image.data.set(cache.pixels.data);
       if (subject.color) adjustColor(image.data, subject.color);
       if (subject.duotone.strength) {
         mapDuotone(image.data, subject.duotone.dark, subject.duotone.light, subject.duotone.strength);
       }
+      if (subject.film) applyFilm(image.data, width, height, subject.film);
       cache.portrait.putImageData(image, 0, 0);
     } else if (cache.color) {
       cache.portrait.putImageData(cache.pixels, 0, 0);

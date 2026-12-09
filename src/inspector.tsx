@@ -1,3 +1,4 @@
+import { neutralFilm } from './render/film.ts';
 import { useState } from 'react';
 import { defaultPath, defaultShadow, isCustomPath, neutralColor, type Design, type RGB } from './render/document.ts';
 
@@ -24,11 +25,15 @@ type Background = Design['background'];
 
 export function ColorPanel({ subject, change }: { subject: Subject; change: (patch: Partial<Subject>) => void }) {
   const color = subject.color ?? neutralColor;
+  const film = subject.film ?? neutralFilm;
   const controls = Object.keys(neutralColor) as (keyof typeof neutralColor)[];
   return <>
     {controls.map(key => <Range key={key} label={key[0].toUpperCase() + key.slice(1)} value={color[key]}
       min={key === 'grayscale' || key === 'sepia' ? 0 : key === 'exposure' ? -2 : -1}
       max={key === 'exposure' ? 2 : 1} onChange={value => change({ color: { ...color, [key]: value } })} />)}
+    {(Object.keys(neutralFilm) as (keyof typeof neutralFilm)[]).map(key =>
+      <Range key={key} label={key[0].toUpperCase() + key.slice(1)} value={film[key]} min={0} max={1}
+        onChange={value => change({ film: { ...film, [key]: value } })} />)}
     <Color label="Duotone shadow" value={hex(subject.duotone.dark)}
       change={dark => change({ duotone: { ...subject.duotone, dark: rgb(dark) } })} />
     <Color label="Duotone highlight" value={hex(subject.duotone.light)}

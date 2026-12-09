@@ -20,7 +20,7 @@ The Playwright workflow is configured for Chromium, Firefox, WebKit, an emulated
 
 ## P1 coverage
 
-Portable ZIP projects and the offline shell are implemented and awaiting browser verification. Automatic face positioning, group subject selection, HEIC, camera capture, snapping, image/pattern/texture fills, glow and silhouette variants, detail and film effects, palette generation beyond reversing gradient stops, batch export remain open.
+Portable ZIP projects, template batch export and the offline shell are implemented and awaiting browser verification. Automatic face positioning, group subject selection, HEIC, camera capture, snapping, image/pattern/texture fills, glow and silhouette variants, detail and film effects, palette generation beyond reversing gradient stops remain open.
 
 ## Renderer measurements
 

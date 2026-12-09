@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { unzipSync } from 'fflate';
 
 test('pop-out preview, brush history, templates, autosave and transparent export', async ({ page }, info) => {
   const transfers: string[] = [];
@@ -309,4 +310,23 @@ test('invalid stored data leaves the editor usable and preserves the stored reco
     };
   }));
   expect(storedDesign).toEqual({ schemaVersion: 1 });
+});
+
+
+test('downloads the complete built-in template collection at the chosen size', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Export' }).click();
+  await page.getByLabel('Longest edge').selectOption('512');
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download 12 templates as ZIP' }).click();
+  const download = await pending;
+  const bytes = await readFile((await download.path())!);
+  const images = unzipSync(bytes);
+  expect(Object.keys(images)).toHaveLength(12);
+  expect(images['01-sunset-pop.png']).toBeDefined();
+  expect(images['12-y2k.png']).toBeDefined();
+  for (const image of Object.values(images)) {
+    const header = new DataView(image.buffer, image.byteOffset, image.byteLength);
+    expect([header.getUint32(16), header.getUint32(20)]).toEqual([512, 512]);
+  }
 });

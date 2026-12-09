@@ -337,7 +337,7 @@ function App() {
     }
   }
 
-  async function exportImage(copy = false) {
+  async function exportImage(mode: 'download' | 'clipboard' | 'templates' = 'download') {
     if (exportRunning.current) return;
     setMessage('');
     const resolution = size || customSize;
@@ -348,7 +348,7 @@ function App() {
     exportRunning.current = true;
     setExporting(true);
     try {
-      if (copy) {
+      if (mode === 'clipboard') {
         if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
           throw new Error('Clipboard export is unavailable in this browser.');
         }
@@ -357,6 +357,13 @@ function App() {
           'image/png': Promise.resolve().then(() => encodeImage(design, editedAssets, resolution, 'image/png', quality)),
         })]);
         setMessage('Copied PNG to the clipboard.');
+      } else if (mode === 'templates') {
+        const { encodeTemplatePack } = await import('./render/batch.ts');
+        setMessage(`Exporting 0 of ${templates.length} templates…`);
+        const pack = await encodeTemplatePack(templates, editedAssets, resolution, format, quality,
+          (completed, total) => setMessage(`Exporting ${completed} of ${total} templates…`));
+        download(pack, `pfp-studio-templates-${resolution}.zip`);
+        setMessage(`Exported ${templates.length} templates.`);
       } else {
         const blob = await encodeImage(design, editedAssets, resolution, format, quality);
         download(blob, `pfp-studio-${resolution}.${format === 'image/jpeg' ? 'jpg' : 'png'}`);
@@ -556,8 +563,9 @@ function App() {
             value={Number.isNaN(customSize) ? '' : customSize} onChange={event => setCustomSize(event.target.valueAsNumber)} /></label>}
           {format === 'image/jpeg' && <Range label="JPEG quality" value={quality} min={.1} max={1} onChange={setQuality} />}
           <button disabled={exporting} onClick={() => void exportImage()}>Download</button>
-          <button disabled={exporting} onClick={() => void exportImage(true)}>Copy PNG</button>
-          <button onClick={() => void saveProjectFile()}>Save editable project</button>
+          <button disabled={exporting} onClick={() => void exportImage('clipboard')}>Copy PNG</button>
+          <button disabled={exporting} onClick={() => void exportImage('templates')}>Download 12 templates as ZIP</button>
+          <button disabled={exporting} onClick={() => void saveProjectFile()}>Save editable project</button>
         </>}
         <p className="save-status">{storageStatus === 'unavailable' ? 'Local storage unavailable' : saved ? 'Saved on this device' : 'Saving locally…'}</p>
         <p role="status">{message || (status === 'loading' ? 'Preparing local cutout…' : status === 'ready' ? 'Cutout ready' : '')}</p>

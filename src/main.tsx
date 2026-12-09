@@ -54,9 +54,7 @@ function App() {
   const projectPicker = useRef<HTMLInputElement>(null);
   const preview = useRef<HTMLCanvasElement>(null);
   const generation = useRef<AbortController | null>(null);
-  const editedAssets = useMemo(() => refinedAssets(assets, draft
-    ? { ...refinement, strokes: [...refinement.strokes, draft] }
-    : refinement), [assets, refinement, draft]);
+  const editedAssets = useMemo(() => refinedAssets(assets, refinement, draft), [assets, refinement, draft]);
 
   useEffect(() => {
     const request = new AbortController();

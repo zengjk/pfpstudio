@@ -115,3 +115,5 @@ The same offline runtime exercised the app's aspect-preserving gray padding on t
 | Landscape crop | 512 × 384 | 2.15 s | 4,585 |
 
 The three inputs share one subject. A representative corpus with authorized photographs and reference mattes is still needed to assess hair, clothing, occlusion and lighting. PPM-100 documents commercial-use permissions for its source photographs and a CC BY-NC-SA 4.0 license for its annotated mattes, so its masks have a different usage scope from the source photos. [PPM-100 license terms](https://github.com/ZHKKKe/PPM#license)
+
+The offline CanvasKit harness also ran the real refinement, render and history modules together. At the center of a hard stroke, the rendered alpha sequence was 255 → 0 → 255 → 0 → 255 for the original, erase, restore, undo and redo states. The feathered edge measured alpha 103 out of 255. The entire original 1024 × 1024 source raster compared byte for byte before and after those edits. Pointer input and browser rendering remain covered by the pending Playwright run.

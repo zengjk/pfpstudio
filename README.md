@@ -24,10 +24,10 @@ Install the browser binaries, model and public smoke-test portrait, then run the
 
 ```sh
 npm install
-npx playwright install chromium firefox webkit
+npx playwright install chromium firefox webkit chrome msedge
 npm run models:download
 npm run fixtures:download
 npm run verify:release
 ```
 
-Set `PFP_PORTRAITS` to an authorized corpus to measure the model across more portraits. The default public fixture covers integration. The release checklist tracks the broader model evaluation and real-device coverage.
+Set `PFP_PORTRAITS` to an authorized corpus to measure the model across more portraits. The default public fixture covers integration. The release checklist tracks the broader model evaluation and real-device coverage. Ordinary `npm run test:e2e` uses Playwright’s bundled browsers, while the release command also runs the installed Chrome and Edge channels.

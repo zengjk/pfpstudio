@@ -73,3 +73,9 @@ HEIC import uses native decoding when available, with an image-element fallback.
 **Fit visible portrait** estimates a centered crop from the editable matte without additional inference. The current framing control uses alpha bounds. Face-aware positioning remains open because native browser face detection is experimental and we have no tested local face detector. [Browser API availability](https://developer.chrome.com/docs/capabilities/shape-detection#current_status)
 
 Set `PFP_GROUND_TRUTH` to a directory of opaque grayscale reference mattes with matching portrait basenames and aspect ratios. The benchmark then reports alpha MAE, foreground IoU, and MAE on soft reference edges in the rendered image area. Set `PFP_BENCHMARK_PREVIEWS=1` to retain alpha preview images in the local Playwright report for visual review.
+
+## Browser and device coverage
+
+The release command enables the installed Google Chrome and Microsoft Edge channels in addition to Playwright Chromium, Firefox, WebKit and the two emulated phone profiles. Use (`PFP_E2E_BRANDED=1`) when invoking the browser suite directly to include the branded channels.
+
+The real-device coverage still needed is Safari on macOS, Safari on iPhone and Chrome on Android. For each device, record the model, OS, browser version and commit. Check a cold model load, a warm cutout, brush refinement, pinch and rotation, reload and 2048 px PNG and JPEG export. On devices that expose them, also check the camera picker, HEIC decode, installation and offline reload over HTTPS. Capture the editor screenshots and note any unsupported features. The emulated iPhone and Pixel profiles provide viewport and input coverage independently of this real-device check.

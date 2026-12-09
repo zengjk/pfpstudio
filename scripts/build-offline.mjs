@@ -1,30 +1,31 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import model from '../src/matting/model.json' with { type: 'json' };
 
-async function files(directory) {
-  const entries = await readdir(join('dist', directory), { withFileTypes: true });
+async function files(root, directory) {
+  const entries = await readdir(join(root, directory), { withFileTypes: true });
   return (await Promise.all(entries.map(entry => {
-    const path = join(directory, entry.name);
-    return entry.isDirectory() ? files(path) : path;
+    const path = posix.join(directory, entry.name);
+    return entry.isDirectory() ? files(root, path) : path;
   }))).flat();
 }
 
-const all = (await files('')).filter(name => name !== 'sw.js').sort();
-const shell = all.filter(name => !name.endsWith('.onnx') && !name.endsWith('.wasm'));
-const hash = createHash('sha256');
-for (const filename of all) {
-  hash.update(filename);
-  const bytes = await readFile(join('dist', filename));
-  if (filename === `models/${model.filename}` && createHash('sha256').update(bytes).digest('hex') !== model.sha256) {
-    throw new Error('MODNet integrity check failed. Run npm run models:download before building.');
+export async function buildOffline(root = 'dist') {
+  const all = (await files(root, '')).filter(name => name !== 'sw.js').sort();
+  const shell = all.filter(name => !name.endsWith('.onnx') && !name.endsWith('.wasm'));
+  const hash = createHash('sha256');
+  for (const filename of all) {
+    hash.update(filename);
+    const bytes = await readFile(join(root, filename));
+    if (filename === `models/${model.filename}` && createHash('sha256').update(bytes).digest('hex') !== model.sha256) {
+      throw new Error('MODNet integrity check failed. Run npm run models:download before building.');
+    }
+    hash.update(bytes);
   }
-  hash.update(bytes);
-}
-const version = hash.digest('hex').slice(0, 20);
+  const version = hash.digest('hex').slice(0, 20);
 
-await writeFile('dist/sw.js', `
+  await writeFile(join(root, 'sw.js'), `
 const prefix = 'pfp-studio:' + self.registration.scope + ':';
 const version = prefix + ${JSON.stringify(version)};
 const shell = ${JSON.stringify(shell.map(name => './' + name))};
@@ -58,3 +59,6 @@ self.addEventListener('fetch', event => {
   })());
 });
 `);
+}
+
+if (import.meta.main) await buildOffline();

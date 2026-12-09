@@ -1,6 +1,7 @@
+import { sunsetPop } from '../src/render/document.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adjustColor, clipCoverage, clippingPlane, mapDuotone, renderDimensions } from '../src/render/pixels.ts';
+import { adjustColor, clipCoverage, clipMaskKey, clippingPlane, mapDuotone, renderDimensions } from '../src/render/pixels.ts';
 
 test('the longer edge matches the export size', () => {
   assert.deepEqual(renderDimensions(2048, 2), { width: 2048, height: 1024 });
@@ -49,4 +50,18 @@ test('side and angled pop-outs use the same coverage union on non-square canvase
   assert.equal(coverage('angle', 90, 15, 25), 1);
   assert.equal(coverage('angle', 90, 15, 75), .2);
   assert(Math.abs(coverage('angle', 45, 100, 50) - .5) < 1e-10);
+});
+
+
+test('clipping cache depends on geometry and resolution, not fill or portrait edits', () => {
+  const original = clipMaskKey(sunsetPop, 512, 512);
+  const edit = structuredClone(sunsetPop);
+  edit.background.fill = { type: 'solid', color: '#a02131' };
+  edit.subject.x = .6;
+  edit.subject.outline.color = '#122345';
+  assert.equal(clipMaskKey(edit, 512, 512), original);
+  edit.background.x = .7;
+  assert.notEqual(clipMaskKey(edit, 512, 512), original);
+  assert.notEqual(clipMaskKey(sunsetPop, 512, 400), original);
+  assert.notEqual(clipMaskKey({ ...sunsetPop, subject: { ...sunsetPop.subject, boundary: .7 } }, 512, 512), original);
 });

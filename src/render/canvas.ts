@@ -4,7 +4,7 @@ import { blurSampleSize, photoFillLayout } from './photo-fill.ts';
 import { texturePixels } from './texture.ts';
 import { applyFilm } from './film.ts';
 import { defaultGlow, defaultOffset, defaultOuterOutline, defaultShadow, isCustomPath, type Design } from './document.ts';
-import { adjustColor, clipCoverage, clippingPlane, mapDuotone, renderDimensions } from './pixels.ts';
+import { adjustColor, clipCoverage, clipMaskKey, clippingPlane, mapDuotone, renderDimensions } from './pixels.ts';
 import { paintOutline, silhouetteDistances } from './distance.ts';
 
 export interface BackgroundPhoto {
@@ -163,9 +163,36 @@ interface PortraitCache {
   portrait: CanvasRenderingContext2D;
   color?: string;
   distances?: Float32Array;
+  outlines?: Map<number, ImageData>;
 }
 
 const portraits = new WeakMap<HTMLCanvasElement, PortraitCache>();
+const clipMasks = new WeakMap<HTMLCanvasElement, { key: string; canvas: HTMLCanvasElement }>();
+
+function clipMask(design: Design, path: Path2D, width: number, height: number, target?: HTMLCanvasElement) {
+  const key = clipMaskKey(design, width, height);
+  const saved = target && clipMasks.get(target);
+  if (saved?.key === key) return saved.canvas;
+
+  const mask = layer(width, height);
+  mask.fill(path);
+  const { clip, boundary, clipAngle } = design.subject;
+  if (clip !== 'full') {
+    const pixels = mask.getImageData(0, 0, width, height);
+    const plane = clippingPlane(clip, boundary, clipAngle ?? 45, width, height);
+    for (let y = 0; y < height; y++) {
+      const row = plane.offset - plane.ny * (y + .5);
+      for (let x = 0; x < width; x++) {
+        const coverage = Math.max(0, Math.min(1, row - plane.nx * (x + .5)));
+        const alpha = (y * width + x) * 4 + 3;
+        pixels.data[alpha] = 255 * clipCoverage(clip, pixels.data[alpha] / 255, coverage);
+      }
+    }
+    mask.putImageData(pixels, 0, 0);
+  }
+  if (target) clipMasks.set(target, { key, canvas: mask.canvas });
+  return mask.canvas;
+}
 
 function renderPortrait(assets: PortraitAssets, subject: Design['subject'], width: number, height: number, target?: HTMLCanvasElement) {
   const { x, y, rotation, flipX, flipY, scale } = subject;
@@ -266,9 +293,20 @@ export function render(design: Design, assets: PortraitAssets, size: number, tar
   for (const outline of [subject.outerOutline ?? defaultOuterOutline, subject.outline]) {
     if (outline.width <= 0 || outline.opacity <= 0) continue;
     strokeLayer ??= layer(width, height);
-    const alpha = strokeLayer.createImageData(width, height);
-    portraitLayer.distances ??= silhouetteDistances(pixels);
-    paintOutline(alpha.data, pixels, portraitLayer.distances, outline.width * unit);
+    let alpha = portraitLayer.outlines?.get(outline.width);
+    if (!alpha) {
+      alpha = strokeLayer.createImageData(width, height);
+      portraitLayer.distances ??= silhouetteDistances(pixels);
+      paintOutline(alpha.data, pixels, portraitLayer.distances, outline.width * unit);
+      if (target) {
+        portraitLayer.outlines ??= new Map();
+        if (portraitLayer.outlines.size >= 2) {
+          const oldest = portraitLayer.outlines.keys().next().value;
+          if (oldest !== undefined) portraitLayer.outlines.delete(oldest);
+        }
+        portraitLayer.outlines.set(outline.width, alpha);
+      }
+    }
     strokeLayer.putImageData(alpha, 0, 0);
     strokeLayer.globalCompositeOperation = 'source-in';
     strokeLayer.fillStyle = outline.color;
@@ -280,23 +318,8 @@ export function render(design: Design, assets: PortraitAssets, size: number, tar
   composite.drawImage(portrait.canvas, 0, 0);
 
   if (subject.clip !== 'free') {
-    const mask = layer(width, height);
-    mask.fill(path);
-    if (subject.clip !== 'full') {
-      const pixels = mask.getImageData(0, 0, width, height);
-      const plane = clippingPlane(subject.clip, subject.boundary, subject.clipAngle ?? 45, width, height);
-      for (let y = 0; y < height; y++) {
-        const row = plane.offset - plane.ny * (y + .5);
-        for (let x = 0; x < width; x++) {
-          const coverage = Math.max(0, Math.min(1, row - plane.nx * (x + .5)));
-          const alpha = (y * width + x) * 4 + 3;
-          pixels.data[alpha] = 255 * clipCoverage(subject.clip, pixels.data[alpha] / 255, coverage);
-        }
-      }
-      mask.putImageData(pixels, 0, 0);
-    }
     composite.globalCompositeOperation = 'destination-in';
-    composite.drawImage(mask.canvas, 0, 0);
+    composite.drawImage(clipMask(design, path, width, height, target), 0, 0);
   }
   ctx.drawImage(composite.canvas, 0, 0);
   return output;

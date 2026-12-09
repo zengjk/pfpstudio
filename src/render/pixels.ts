@@ -66,3 +66,11 @@ export function adjustColor(data: Uint8ClampedArray, adjustment: import('./docum
     data[i + 2] = 255 * (b + sepia * (.272 * r + .534 * g + .131 * b - b));
   }
 }
+
+export function clipMaskKey(design: import('./document.ts').Design, width: number, height: number) {
+  const { background, subject } = design;
+  return JSON.stringify([
+    width, height, background.shape, background.x, background.y, background.width, background.height,
+    background.rotation, background.path, subject.clip, subject.boundary, subject.clipAngle,
+  ]);
+}

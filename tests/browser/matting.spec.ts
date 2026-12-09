@@ -48,7 +48,8 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
     let accuracy;
     if (reference) {
       const planes = await preview.evaluate(async (canvas: HTMLCanvasElement, encoded) => {
-        const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + encoded)).blob());
+        const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
         try {
           const width = canvas.width;
           const height = canvas.height;

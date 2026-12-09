@@ -69,7 +69,7 @@ test('pop-out preview, brush history, templates, autosave and transparent export
   expect(path).toBeTruthy();
   const exported = await readFile(path!);
   const dimensions = await page.evaluate(async data => {
-    const blob = await (await fetch('data:image/png;base64,' + data)).blob();
+    const blob = new Blob([Uint8Array.from(atob(data), character => character.charCodeAt(0))], { type: 'image/png' });
     const bitmap = await createImageBitmap(blob);
     const canvas = document.createElement('canvas');
     canvas.width = bitmap.width;
@@ -138,8 +138,8 @@ test('non-square JPEG uses the longest edge and excludes metadata segments', asy
     offset += 2 + bytes.readUInt16BE(offset + 2);
   }
   const dimensions = await page.evaluate(async source => {
-    const response = await fetch('data:image/jpeg;base64,' + source);
-    const bitmap = await createImageBitmap(await response.blob());
+    const blob = new Blob([Uint8Array.from(atob(source), character => character.charCodeAt(0))], { type: 'image/jpeg' });
+    const bitmap = await createImageBitmap(blob);
     const dimensions = [bitmap.width, bitmap.height];
     bitmap.close();
     return dimensions;

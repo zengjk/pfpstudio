@@ -18,5 +18,6 @@ export default defineConfig({
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     { name: 'mobile-webkit', use: { ...devices['iPhone 13'] } },
+    { name: 'mobile-chromium', use: { ...devices['Pixel 7'] } },
   ],
 });

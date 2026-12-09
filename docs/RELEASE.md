@@ -16,7 +16,7 @@ The app targets the 25.9 MB FP32 ONNX export of MODNet by Xenova, derived from t
 
 The dependency-free numerical tests cover dimensions, pop-out coverage, duotone alpha, RGB tensor preprocessing and conversion of fractional matte output. The shell cannot resolve the public npm registry or download the model in this workspace, so the typecheck, build, browser tests and real inference are unverified. No device timings are available.
 
-The Playwright workflow is configured for Chromium, Firefox, WebKit, and an emulated iPhone 13. Run `npm run test:e2e` against the development server, or `PFP_E2E_BUILD=1 npm run test:e2e` against a production build. Real-device iOS and Android coverage is still pending.
+The Playwright workflow is configured for Chromium, Firefox, WebKit, an emulated iPhone 13 and an emulated Pixel 7. The Pixel profile checks two-touch transform and grouped undo via Chromium’s DevTools Protocol. Run `npm run test:e2e` against the development server, or `PFP_E2E_BUILD=1 npm run test:e2e` against a production build. Real-device iOS and Android coverage is still pending.
 
 ## P1 coverage
 

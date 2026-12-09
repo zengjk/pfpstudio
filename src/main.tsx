@@ -25,7 +25,7 @@ function App() {
   const group = useRef<string | undefined>(undefined);
   const nextGroup = useRef(0);
   const gesture = useRef<{
-    points: Map<number, Point>; start: Point[]; subject: Pose; group: string;
+    points: Map<number, Point>; start: Point[]; subject: Pose; latest: Pose | null; group: string;
   } | null>(null);
   const [pose, setPose] = useState<Pose | null>(null);
   const [brush, setBrush] = useState<Stroke['mode'] | null>(null);
@@ -129,17 +129,18 @@ function App() {
     const active = gesture.current;
     if (!active?.points.has(event.pointerId)) return;
     active.points.delete(event.pointerId);
-    if (active.points.size) {
+    if (commit && active.points.size) {
       active.start = [...active.points.values()];
-      active.subject = pose ?? active.subject;
+      active.subject = active.latest ?? active.subject;
       return;
     }
     gesture.current = null;
     setPose(null);
-    if (!commit || !pose) return;
+    const result = active.latest;
+    if (!commit || !result) return;
     setHistory(value => editHistory(value, {
       ...value.current,
-      design: { ...value.current.design, subject: { ...value.current.design.subject, ...pose } },
+      design: { ...value.current.design, subject: { ...value.current.design.subject, ...result } },
     }, active.group));
   }
 
@@ -404,12 +405,13 @@ function App() {
                   points: new Map<number, Point>(),
                   start: [],
                   subject: design.subject,
+                  latest: null,
                   group: `pose-${nextGroup.current++}`,
                 };
                 event.currentTarget.setPointerCapture(event.pointerId);
                 active.points.set(event.pointerId, viewportPoint(event));
                 active.start = [...active.points.values()];
-                active.subject = pose ?? design.subject;
+                active.subject = active.latest ?? design.subject;
                 gesture.current = active;
                 return;
               }
@@ -424,7 +426,8 @@ function App() {
               if (movement?.points.has(event.pointerId)) {
                 movement.points.set(event.pointerId, viewportPoint(event));
                 const bounds = event.currentTarget.getBoundingClientRect();
-                setPose(transformPose(movement.subject, movement.start, [...movement.points.values()], bounds.width, bounds.height));
+                movement.latest = transformPose(movement.subject, movement.start, [...movement.points.values()], bounds.width, bounds.height);
+                setPose(movement.latest);
                 return;
               }
               const active = activeStroke.current;

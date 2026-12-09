@@ -167,7 +167,11 @@ for (const method of ['drop', 'paste'] as const) {
       if (method === 'drop') {
         document.querySelector('.studio')!.dispatchEvent(new DragEvent('drop', { bubbles: true, dataTransfer: files }));
       } else {
-        window.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData: files }));
+        // Gecko may discard files passed to the synthetic ClipboardEvent constructor.
+        // Send the same file to the real app paste listener without using the OS clipboard.
+        const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(paste, 'clipboardData', { value: files });
+        window.dispatchEvent(paste);
       }
     }, method);
     await page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Cutout' }).click();

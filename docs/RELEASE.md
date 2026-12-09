@@ -32,7 +32,7 @@ The production form of the benchmark also reloads offline and reprocesses the re
 
 JPEG exports composite transparent canvas areas over white. PNG and JPEG are encoded from a fresh render and have ancillary PNG chunks and JPEG metadata segments removed. Clipboard export sends PNG through the browser's Clipboard API. Custom longest-edge sizes are limited to 64–2048 px.
 
-The original illustrated [Sunset Pop reference](../tests/fixtures/sunset-pop-reference.svg) is an independent vector composition, with the portrait and white stroke drawn before the combined circle-and-half-plane clip. The browser test compares the rendered 512 px canvas against it with tolerance for edge antialiasing. This fixture represents expected composition and is separate from the demo screenshot captured by Playwright.
+The original illustrated [Sunset Pop reference](../tests/fixtures/sunset-pop-reference.svg) is an independent vector composition, with the portrait and white stroke drawn before the combined circle-and-half-plane clip. The browser test compares the rendered 512 px canvas against a fixed [PNG rasterized from that SVG](../tests/fixtures/sunset-pop-reference.png) using librsvg and Cairo, with tolerance for edge antialiasing. This fixture represents expected composition and is separate from the demo screenshot captured by Playwright.
 
 ### Reproducible public-domain smoke test
 

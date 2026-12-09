@@ -216,19 +216,19 @@ test('scrolling the inspector keeps the canvas and tools in view on a phone', as
 });
 
 test('Sunset Pop matches the illustrated reference within antialiasing tolerance', async ({ page }, info) => {
-  const svg = await readFile(new URL('../fixtures/sunset-pop-reference.svg', import.meta.url));
+  const png = await readFile(new URL('../fixtures/sunset-pop-reference.png', import.meta.url));
   await page.goto('/');
   const canvas = page.locator('canvas[aria-label="Portrait preview"]');
   await expect(canvas).toHaveAttribute('width', '512');
   const difference = await canvas.evaluate(async (actual: HTMLCanvasElement, fixture) => {
-    const reference = new Image();
-    reference.src = 'data:image/svg+xml;base64,' + fixture;
-    await reference.decode();
+    const bytes = Uint8Array.from(atob(fixture), character => character.charCodeAt(0));
+    const reference = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
     const expected = document.createElement('canvas');
     expected.width = actual.width;
     expected.height = actual.height;
     const context = expected.getContext('2d')!;
     context.drawImage(reference, 0, 0, expected.width, expected.height);
+    reference.close();
     const wanted = context.getImageData(0, 0, expected.width, expected.height).data;
     const received = actual.getContext('2d')!.getImageData(0, 0, actual.width, actual.height).data;
     let difference = 0;
@@ -241,7 +241,7 @@ test('Sunset Pop matches the illustrated reference within antialiasing tolerance
       if (Math.max(dr, dg, db) > 24) outliers++;
     }
     return { meanAbsoluteChannelError: difference / (wanted.length * .75), outlierFraction: outliers / (wanted.length / 4) };
-  }, svg.toString('base64'));
+  }, png.toString('base64'));
   await info.attach('sunset-pop-reference-difference.json', {
     body: JSON.stringify(difference), contentType: 'application/json',
   });

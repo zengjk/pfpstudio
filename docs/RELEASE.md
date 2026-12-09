@@ -44,3 +44,5 @@ npm run fixtures:download
 PFP_PORTRAITS=tests/fixtures/downloaded npm run test:e2e -- matting.spec.ts
 PFP_E2E_BUILD=1 PFP_PORTRAITS=tests/fixtures/downloaded npm run test:e2e -- matting.spec.ts
 ```
+
+The production document includes a Content Security Policy restricting connections to the app origin. The matting worker is created from the app bundle and fetches its model with same-origin mode. The browser workflow monitors requests while editing, and a separate production test checks that the document policy blocks an off-origin probe before it reaches the network.

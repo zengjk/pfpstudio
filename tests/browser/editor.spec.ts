@@ -378,3 +378,28 @@ test('glow and offset silhouette stay within the pop-out clip', async ({ page })
     canvas.getContext('2d')!.getImageData(256, 489, 1, 1).data[3]);
   expect(outside).toBe(0);
 });
+
+test('production document blocks an off-origin fetch before it reaches the network', async ({ page }) => {
+  test.skip(process.env.PFP_E2E_BUILD !== '1', 'The release content policy is injected at build time.');
+  const probe = 'https://example.invalid/pfp-privacy-probe';
+  let networkReached = false;
+  await page.route(probe, route => {
+    networkReached = true;
+    return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  await page.goto('/');
+  await expect(page.locator('canvas[aria-label="Portrait preview"]')).toBeVisible();
+  const directive = await page.evaluate(async target => {
+    const violation = new Promise<string>(resolve => {
+      document.addEventListener('securitypolicyviolation', event => resolve(event.effectiveDirective), { once: true });
+    });
+    try {
+      await fetch(target);
+      return 'allowed';
+    } catch {
+      return Promise.race([violation, new Promise<string>(resolve => setTimeout(() => resolve('no policy event'), 1000))]);
+    }
+  }, probe);
+  expect(directive).toBe('connect-src');
+  expect(networkReached).toBe(false);
+});

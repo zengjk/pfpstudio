@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { basename, extname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
@@ -105,6 +107,36 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
   }
   expect(errors).toEqual([]);
   await info.attach('portrait-matting-timings.json', { body: JSON.stringify({ artifact, fixtures: report }, null, 2), contentType: 'application/json' });
+});
+
+const faceFixture = fileURLToPath(new URL('../fixtures/downloaded/astronaut.png', import.meta.url));
+const faceModel = new URL('../../public/models/yunet.onnx', import.meta.url);
+
+test('real YuNet frames the detected face as one undoable edit', async ({ page }) => {
+  test.skip(!existsSync(faceFixture) || !existsSync(faceModel),
+    'Install the optional face model and download the public portrait fixture.');
+  await page.goto('/');
+  await page.locator('input[data-portrait-photo]').setInputFiles(faceFixture);
+  await expect(page.getByRole('status')).toHaveText('Cutout ready', { timeout: 35_000 });
+
+  const scale = page.getByRole('slider', { name: 'Scale', exact: true });
+  const vertical = page.getByRole('slider', { name: 'Vertical position', exact: true });
+  const previousScale = await scale.inputValue();
+  const previousVertical = await vertical.inputValue();
+  const fitting = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/models/yunet.onnx'));
+  await page.getByRole('button', { name: 'Fit face', exact: true }).click();
+  expect((await fitting).ok()).toBe(true);
+  await expect.poll(async () => Number(await scale.inputValue()), { timeout: 15_000 }).toBeCloseTo(1.48, 1);
+  const framedScale = await scale.inputValue();
+  const framedVertical = await vertical.inputValue();
+  expect(Number(framedVertical)).toBeCloseTo(.78, 2);
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(scale).toHaveValue(previousScale);
+  await expect(vertical).toHaveValue(previousVertical);
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(scale).toHaveValue(framedScale);
+  await expect(vertical).toHaveValue(framedVertical);
 });
 
 test.describe('request interception', () => {

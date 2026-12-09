@@ -1,7 +1,7 @@
 import { sunsetPop } from '../src/render/document.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adjustColor, clipCoverage, clipMaskKey, clippingPlane, mapDuotone, renderDimensions } from '../src/render/pixels.ts';
+import { adjustColor, clipCoverage, clipMaskKey, clippingPlane, mapDuotone, renderDimensions, tintAlpha } from '../src/render/pixels.ts';
 
 test('the longer edge matches the export size', () => {
   assert.deepEqual(renderDimensions(2048, 2), { width: 2048, height: 1024 });
@@ -64,4 +64,11 @@ test('clipping cache depends on geometry and resolution, not fill or portrait ed
   assert.notEqual(clipMaskKey(edit, 512, 512), original);
   assert.notEqual(clipMaskKey(sunsetPop, 512, 400), original);
   assert.notEqual(clipMaskKey({ ...sunsetPop, subject: { ...sunsetPop.subject, boundary: .7 } }, 512, 512), original);
+});
+
+
+test('silhouette tint leaves every alpha value unchanged', () => {
+  const pixels = new Uint8ClampedArray([255, 255, 255, 0, 0, 0, 0, 123, 0, 200, 0, 255]);
+  tintAlpha(pixels, '#816a17');
+  assert.deepEqual([...pixels], [129, 106, 23, 0, 129, 106, 23, 123, 129, 106, 23, 255]);
 });

@@ -4,7 +4,7 @@ import { blurSampleSize, photoFillLayout } from './photo-fill.ts';
 import { texturePixels } from './texture.ts';
 import { applyFilm } from './film.ts';
 import { defaultGlow, defaultOffset, defaultOuterOutline, defaultShadow, isCustomPath, type Design } from './document.ts';
-import { adjustColor, clipCoverage, clipMaskKey, clippingPlane, mapDuotone, renderDimensions } from './pixels.ts';
+import { adjustColor, clipCoverage, clipMaskKey, clippingPlane, mapDuotone, renderDimensions, tintAlpha } from './pixels.ts';
 import { paintOutline, silhouetteDistances } from './distance.ts';
 
 export interface BackgroundPhoto {
@@ -45,15 +45,14 @@ export function drawMatte(
     return;
   }
   const { width, height } = source;
-  const softened = layer(width, height);
-  softened.drawImage(source, 0, 0);
-  const mask = softened.getImageData(0, 0, width, height);
+  const sourceContext = source.getContext('2d');
+  if (!sourceContext) throw new Error('Canvas 2D is unavailable.');
+  const mask = sourceContext.getImageData(0, 0, width, height);
   const radius = Math.max(1, Math.round(blur));
   for (let pass = 0; pass < 3; pass++) blurAlpha(mask.data, width, height, radius);
+  tintAlpha(mask.data, color);
+  const softened = layer(width, height);
   softened.putImageData(mask, 0, 0);
-  softened.globalCompositeOperation = 'source-in';
-  softened.fillStyle = color;
-  softened.fillRect(0, 0, width, height);
   target.drawImage(softened.canvas, x, y);
 }
 
@@ -167,6 +166,7 @@ interface PortraitCache {
 }
 
 const portraits = new WeakMap<HTMLCanvasElement, PortraitCache>();
+const outlineColors = new WeakMap<ImageData, string>();
 const clipMasks = new WeakMap<HTMLCanvasElement, { key: string; canvas: HTMLCanvasElement }>();
 
 function clipMask(design: Design, path: Path2D, width: number, height: number, target?: HTMLCanvasElement) {
@@ -280,11 +280,10 @@ export function render(design: Design, assets: PortraitAssets, size: number, tar
   for (const effect of [{ ...glow, x: 0, y: 0 }, shadow, { ...offset, blur: 0 }]) {
     if (effect.opacity <= 0) continue;
     tintLayer ??= layer(width, height);
-    tintLayer.globalCompositeOperation = 'copy';
-    tintLayer.drawImage(portrait.canvas, 0, 0);
-    tintLayer.globalCompositeOperation = 'source-in';
-    tintLayer.fillStyle = effect.color;
-    tintLayer.fillRect(0, 0, width, height);
+    const tinted = tintLayer.createImageData(width, height);
+    for (let index = 3; index < tinted.data.length; index += 4) tinted.data[index] = pixels.data[index];
+    tintAlpha(tinted.data, effect.color);
+    tintLayer.putImageData(tinted, 0, 0);
     composite.globalAlpha = effect.opacity;
     drawMatte(composite, tintLayer.canvas, effect.x * unit, effect.y * unit, effect.blur * unit, effect.color);
   }
@@ -307,10 +306,11 @@ export function render(design: Design, assets: PortraitAssets, size: number, tar
         portraitLayer.outlines.set(outline.width, alpha);
       }
     }
+    if (outlineColors.get(alpha) !== outline.color) {
+      tintAlpha(alpha.data, outline.color);
+      outlineColors.set(alpha, outline.color);
+    }
     strokeLayer.putImageData(alpha, 0, 0);
-    strokeLayer.globalCompositeOperation = 'source-in';
-    strokeLayer.fillStyle = outline.color;
-    strokeLayer.fillRect(0, 0, width, height);
     composite.globalAlpha = outline.opacity;
     drawMatte(composite, strokeLayer.canvas, 0, 0, outline.softness * unit, outline.color);
   }

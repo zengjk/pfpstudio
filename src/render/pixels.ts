@@ -74,3 +74,14 @@ export function clipMaskKey(design: import('./document.ts').Design, width: numbe
     background.rotation, background.path, subject.clip, subject.boundary, subject.clipAngle,
   ]);
 }
+
+export function tintAlpha(data: Uint8ClampedArray, color: string) {
+  const r = Number.parseInt(color.slice(1, 3), 16);
+  const g = Number.parseInt(color.slice(3, 5), 16);
+  const b = Number.parseInt(color.slice(5, 7), 16);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = r;
+    data[i + 1] = g;
+    data[i + 2] = b;
+  }
+}

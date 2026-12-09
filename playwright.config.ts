@@ -1,11 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const production = process.env.PFP_E2E_BUILD === '1';
+const target = production ? 'production' : 'development';
 const url = 'http://127.0.0.1:4173';
 
 export default defineConfig({
   testDir: './tests/browser',
   timeout: 60_000,
+  outputDir: `test-results/${target}`,
+  reporter: [['list'], ['html', { outputFolder: `playwright-report/${target}`, open: 'never' }]],
   use: { baseURL: url },
   webServer: {
     command: production ? 'npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort'

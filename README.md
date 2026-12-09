@@ -17,3 +17,17 @@ For a static production build, run `npm run build` and serve `dist/`. Use `npm r
 See [release checklist](docs/RELEASE.md) for verification and remaining work.
 
 On a production build served over HTTPS or localhost, the service worker caches the editor after installation. The model and WASM assets are cached when the controlled app successfully downloads them for a cutout. Browser storage can be evicted. Use **Export → Save editable project** to keep a portable copy and **Photo → Open project** to restore it.
+
+## Release verification
+
+Install the browser binaries, model and public smoke-test portrait, then run the development and production checks. The release command writes separate Playwright reports under `playwright-report/development` and `playwright-report/production`.
+
+```sh
+npm install
+npx playwright install chromium firefox webkit
+npm run models:download
+npm run fixtures:download
+npm run verify:release
+```
+
+Set `PFP_PORTRAITS` to an authorized corpus to measure the model across more portraits. The default public fixture covers integration. The release checklist tracks the broader model evaluation and real-device coverage.

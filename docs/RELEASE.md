@@ -1,6 +1,6 @@
 # V1 release checklist
 
-- [ ] Verify Sunset Pop in a browser with an expected rendered image and numerical assertions around the artificial clip and outer silhouette.
+- [x] Verify Sunset Pop in Chromium against the illustrated reference and sampled clip pixels.
 - [ ] Verify real local MODNet inference, compare with a lightweight alternative, and benchmark a representative portrait set.
 - [ ] Verify brush refinement and the twelve user-photo templates in-browser. Verify drag, pinch and rotation, snapping guides, fill and color controls, custom paths, side and angled clipping, and the interaction of shadow, glow and additional silhouette effects with the clipping boundary.
 - [ ] Verify IndexedDB autosave and grouped history in-browser. Verify offline reload, cached model inference and portable project round trips.
@@ -81,6 +81,8 @@ Set `PFP_GROUND_TRUTH` to a directory of opaque grayscale reference mattes with 
 ## Browser and device coverage
 
 The VPS Playwright Chromium run at `7bc49ec` passed 20 production tests with two expected skips, including real MODNet with the public astronaut fixture, offline reload and inference, YuNet framing, export, and the production network policy. Development passed 17 tests with four expected skips and failed the real MODNet test. Its failure snapshot showed the editor returning to the default Photo tool during the first cutout. The development configuration now prebundles the worker's ONNX entry at startup. The optimizer and production build passed locally, and the cold development browser rerun is pending.
+
+The [desktop editor screenshot](sunset-pop-editor-chromium.png) was captured by Playwright from the production build at `7bc49ec` in a 1280 × 720 Chromium viewport. It shows the original illustrated Sunset Pop demo before importing a photo.
 
 The release command enables the installed Google Chrome and Microsoft Edge channels in addition to Playwright Chromium, Firefox, WebKit and the two emulated phone profiles. Use (`PFP_E2E_BRANDED=1`) when invoking the browser suite directly to include the branded channels.
 

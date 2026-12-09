@@ -7,6 +7,7 @@ import { render, type PortraitAssets } from './render/canvas.ts';
 import { demoPortrait } from './render/demo.ts';
 import { sunsetPop, type Design } from './render/document.ts';
 import { encodeBaseMatte, readProject, restoreAssets, writeProject } from './storage.ts';
+import { shiftPalette } from './palette.ts';
 import { templates } from './templates.ts';
 import { invertPalette, readLibrary, storeLibrary, type TemplateLibrary } from './template-library.ts';
 import { ColorPanel, EffectsPanel, Range, ShapePanel } from './inspector.tsx';
@@ -568,6 +569,16 @@ function App() {
                 </div>;
               })}
           </div>
+          <fieldset className="palette-options">
+            <legend>Palette variations</legend>
+            {[-60, 60, 180].map(degrees => {
+              const variant = shiftPalette(design, degrees);
+              return <button key={degrees} onClick={() => setDesign(() => variant)}>
+                <Thumbnail design={variant} assets={editedAssets} />
+                {degrees > 0 ? '+' : ''}{degrees}°
+              </button>;
+            })}
+          </fieldset>
           <button disabled={design.background.fill.type !== 'linear' && design.background.fill.type !== 'radial'}
             onClick={() => setDesign(invertPalette)}>Reverse gradient palette</button>
           <form onSubmit={event => {

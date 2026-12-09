@@ -68,3 +68,5 @@ aside textarea, aside select, aside input { max-width: 100%; }
 .guide { position: absolute; pointer-events: none; background: #29dfff; box-shadow: 0 0 0 1px #00272b66; }
 .guide-x { width: 1px; inset-block: 0; }
 .guide-y { height: 1px; inset-inline: 0; }
+.palette-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; }
+.palette-options button { min-width: 0; padding: .25rem; }

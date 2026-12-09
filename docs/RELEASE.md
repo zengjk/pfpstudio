@@ -1,0 +1,31 @@
+# V1 release checklist
+
+- [ ] Verify Sunset Pop in a browser with an expected rendered image and numerical assertions around the artificial clip and outer silhouette.
+- [ ] Verify real local MODNet inference, compare with a lightweight alternative, and benchmark a representative portrait set.
+- [ ] Verify brush refinement and the twelve user-photo templates in-browser. Verify drag, pinch and rotation, fill and color controls, and shadow interaction with the clipping boundary.
+- [ ] Verify IndexedDB autosave and grouped history in-browser. Verify offline reload, cached model inference and portable project round trips.
+- [ ] Verify import, editing, reload, export and network privacy across desktop browsers and the mobile viewport.
+- [ ] Run install, typecheck, browser tests and build. Exercise the static production build.
+- [ ] Capture demo screenshots and record device coverage and measured performance.
+
+## Model candidate
+
+The app targets the 25.9 MB FP32 ONNX export of MODNet by Xenova, derived from the photographic portrait model. Both upstream MODNet and the export list Apache 2.0. The download script validates the model against the file listing's SHA-256, `07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9`. The browser uses same-origin model and runtime assets and a single-threaded ONNX Runtime Web WASM session in a dedicated worker. The provider preserves the input aspect ratio within a padded 512 × 512 tensor, then crops away the padding and projects the soft output onto the original; portrait quality across aspect ratios still needs measurement. [Upstream project](https://github.com/ZHKKKe/MODNet) · [ONNX export](https://huggingface.co/Xenova/modnet/blob/main/onnx/model.onnx)
+
+## Current verification
+
+The dependency-free numerical tests cover dimensions, pop-out coverage, duotone alpha, RGB tensor preprocessing and conversion of fractional matte output. The shell cannot resolve the public npm registry or download the model in this workspace, so the typecheck, build, browser tests and real inference are unverified. No device timings are available.
+
+The Playwright workflow is configured for Chromium, Firefox, WebKit, and an emulated iPhone 13. Run `npm run test:e2e` against the development server, or `PFP_E2E_BUILD=1 npm run test:e2e` against a production build. Real-device iOS and Android coverage is still pending.
+
+## P1 coverage
+
+Portable ZIP projects and the offline shell are implemented and awaiting browser verification. Automatic face positioning, group subject selection, HEIC, camera capture, snapping, image/pattern/texture fills, additional clipping directions, glow and silhouette variants, detail and film effects, palette generation beyond reversing gradient stops, batch export remain open.
+
+## Renderer measurements
+
+A Node.js 22.22.0 run on this workspace measured the isolated distance field plus outline alpha pass on a synthetic disk. It took 50 ms at 512 × 512 and 312 ms at 2048 × 2048. These single-run measurements exclude browser readback, clipping, canvas compositing and encoding. The browser caches transformed portrait pixels and distance fields across changes to the background, outline paint and foreground color. Full editor and export latency still need measurement.
+
+For the real-model benchmark, place authorized opaque JPEG, PNG or WebP portraits outside the repository and run `PFP_PORTRAITS=/absolute/path npm run test:e2e -- matting.spec.ts` after downloading the model and browsers. The test attaches per-fixture import-to-matte timings and pixel coverage. Compare the cold first run separately from warm runs. Visual review of hair, occlusions, lighting, and model alternatives remains required.
+
+JPEG exports composite transparent canvas areas over white. PNG and JPEG are encoded from a fresh render and have ancillary PNG chunks and JPEG metadata segments removed. Clipboard export sends PNG through the browser's Clipboard API. Custom longest-edge sizes are limited to 64–2048 px.

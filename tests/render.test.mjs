@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { adjustColor, clipCoverage, mapDuotone, renderDimensions } from '../src/render/pixels.ts';
+
+test('the longer edge matches the export size', () => {
+  assert.deepEqual(renderDimensions(2048, 2), { width: 2048, height: 1024 });
+  assert.deepEqual(renderDimensions(1024, 0.5), { width: 512, height: 1024 });
+  assert.deepEqual(renderDimensions(512, 1), { width: 512, height: 512 });
+});
+
+test('geometric and half-plane coverages form a union', () => {
+  assert.equal(clipCoverage('top', 0, 1), 1);
+  assert.equal(clipCoverage('top', 0, 0), 0);
+  assert.equal(clipCoverage('top', 0.6, 0.4), 0.6);
+  assert.equal(clipCoverage('bottom', 0, 0), 1);
+  assert.equal(clipCoverage('bottom', 0, 1), 0);
+  assert.equal(clipCoverage('full', 0.2, 1), 0.2);
+  assert.equal(clipCoverage('free', 0, 0), 1);
+});
+
+test('duotone maps luminance and preserves soft alpha', () => {
+  const pixels = new Uint8ClampedArray([0, 0, 0, 113, 255, 255, 255, 209, 128, 128, 128, 55]);
+  mapDuotone(pixels, [20, 40, 60], [220, 240, 250], 1);
+  assert.deepEqual([...pixels], [20, 40, 60, 113, 220, 240, 250, 209, 120, 140, 155, 55]);
+});
+
+test('grayscale preserves coverage and neutral controls preserve RGB', () => {
+  const neutral = {
+    exposure: 0, brightness: 0, contrast: 0, highlights: 0, shadows: 0,
+    saturation: 0, temperature: 0, tint: 0, grayscale: 0, sepia: 0,
+  };
+  const pixel = new Uint8ClampedArray([255, 0, 0, 128]);
+  adjustColor(pixel, neutral);
+  assert.deepEqual([...pixel], [255, 0, 0, 128]);
+  adjustColor(pixel, { ...neutral, grayscale: 1 });
+  assert.deepEqual([...pixel], [54, 54, 54, 128]);
+});

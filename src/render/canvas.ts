@@ -1,0 +1,201 @@
+import { defaultShadow, type Design } from './document.ts';
+import { adjustColor, clipCoverage, mapDuotone, renderDimensions } from './pixels.ts';
+import { paintOutline, silhouetteDistances } from './distance.ts';
+
+export interface PortraitAssets {
+  source: CanvasImageSource;
+  original?: Blob;
+  matte: CanvasImageSource;
+  width: number;
+  height: number;
+}
+
+export function layer(width: number, height: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Canvas 2D is unavailable.');
+  return context;
+}
+
+function shapePath(shape: Design['background'], width: number, height: number) {
+  const unit = Math.min(width, height);
+  const path = new Path2D();
+  if (shape.shape === 'canvas') {
+    path.rect(0, 0, width, height);
+    return path;
+  }
+  const w = shape.width * unit;
+  const h = shape.height * unit;
+  const local = new Path2D();
+  switch (shape.shape) {
+    case 'circle': local.arc(0, 0, w / 2, 0, 2 * Math.PI); break;
+    case 'ellipse': local.ellipse(0, 0, w / 2, h / 2, 0, 0, 2 * Math.PI); break;
+    case 'rounded': local.roundRect(-w / 2, -h / 2, w, h, Math.min(w, h) * 0.16); break;
+    case 'arch':
+      local.ellipse(0, 0, w / 2, h / 2, 0, Math.PI, 2 * Math.PI);
+      local.lineTo(w / 2, h / 2);
+      local.lineTo(-w / 2, h / 2);
+      local.closePath();
+      break;
+    case 'rectangle': local.rect(-w / 2, -h / 2, w, h); break;
+    case 'path': {
+      if (!shape.path || shape.path.length > 4096 ||
+          !/^[MLCQZHVSmlcqzhvs0-9.,+\-\s]+$/.test(shape.path)) {
+        throw new Error('Unsupported custom path.');
+      }
+      local.addPath(new Path2D(shape.path), new DOMMatrix().translate(-w / 2, -h / 2).scale(w, h));
+      break;
+    }
+  }
+  path.addPath(local, new DOMMatrix().translate(shape.x * width, shape.y * height).rotate(shape.rotation));
+  return path;
+}
+
+function backgroundPaint(ctx: CanvasRenderingContext2D, background: Design['background']) {
+  const fill = background.fill;
+  if (fill.type === 'solid') return fill.color;
+  if (fill.type === 'transparent') return 'transparent';
+  const { width, height } = ctx.canvas;
+  const unit = Math.min(width, height);
+  const cx = background.shape === 'canvas' ? width / 2 : background.x * width;
+  const cy = background.shape === 'canvas' ? height / 2 : background.y * height;
+  let gradient: CanvasGradient;
+  if (fill.type === 'linear') {
+    const angle = fill.angle * Math.PI / 180;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const w = background.shape === 'canvas' ? width : background.width * unit;
+    const h = background.shape === 'canvas' ? height : background.height * unit;
+    const radius = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
+    gradient = ctx.createLinearGradient(cx - dx * radius, cy - dy * radius, cx + dx * radius, cy + dy * radius);
+  } else {
+    const x = cx + (fill.x - 0.5) * background.width * unit;
+    const y = cy + (fill.y - 0.5) * background.height * unit;
+    gradient = ctx.createRadialGradient(x, y, 0, x, y, fill.radius * unit);
+  }
+  for (const stop of fill.stops) gradient.addColorStop(stop.position, stop.color);
+  return gradient;
+}
+
+interface PortraitCache {
+  assets: PortraitAssets;
+  geometry: string;
+  pixels: ImageData;
+  portrait: CanvasRenderingContext2D;
+  color?: string;
+  distances?: Float32Array;
+}
+
+const portraits = new WeakMap<HTMLCanvasElement, PortraitCache>();
+
+function renderPortrait(assets: PortraitAssets, subject: Design['subject'], width: number, height: number, target?: HTMLCanvasElement) {
+  const { x, y, rotation, flipX, flipY, scale } = subject;
+  const geometry = JSON.stringify([width, height, x, y, rotation, flipX, flipY, scale]);
+  let cache = target ? portraits.get(target) : undefined;
+  if (!cache || cache.assets !== assets || cache.geometry !== geometry) {
+    const fittedScale = Math.min(width, height) * scale / Math.max(assets.width, assets.height);
+    const w = assets.width * fittedScale;
+    const h = assets.height * fittedScale;
+    const portrait = layer(width, height);
+    portrait.translate(x * width, y * height);
+    portrait.rotate(rotation * Math.PI / 180);
+    portrait.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+    portrait.drawImage(assets.source, -w / 2, -h / 2, w, h);
+    portrait.globalCompositeOperation = 'destination-in';
+    portrait.drawImage(assets.matte, -w / 2, -h / 2, w, h);
+    const pixels = portrait.getImageData(0, 0, width, height);
+    cache = { assets, geometry, pixels, portrait };
+    if (target) portraits.set(target, cache);
+  }
+  const color = JSON.stringify([subject.color, subject.duotone]);
+  if (cache.color !== color) {
+    if (subject.color || subject.duotone.strength) {
+      const image = cache.portrait.createImageData(width, height);
+      image.data.set(cache.pixels.data);
+      if (subject.color) adjustColor(image.data, subject.color);
+      if (subject.duotone.strength) {
+        mapDuotone(image.data, subject.duotone.dark, subject.duotone.light, subject.duotone.strength);
+      }
+      cache.portrait.putImageData(image, 0, 0);
+    } else if (cache.color) {
+      cache.portrait.putImageData(cache.pixels, 0, 0);
+    }
+    cache.color = color;
+  }
+  return cache;
+}
+
+export function render(design: Design, assets: PortraitAssets, size: number, target?: HTMLCanvasElement) {
+  const { width, height } = renderDimensions(size, design.aspectRatio);
+  const output = target ?? layer(width, height).canvas;
+  output.width = width;
+  output.height = height;
+  const ctx = output.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D is unavailable.');
+
+  if (design.canvasFill) {
+    ctx.fillStyle = design.canvasFill;
+    ctx.fillRect(0, 0, width, height);
+  }
+  const path = shapePath(design.background, width, height);
+  ctx.fillStyle = backgroundPaint(ctx, design.background);
+  if (design.background.fill.type === 'solid') ctx.globalAlpha = design.background.fill.opacity ?? 1;
+  ctx.fill(path);
+  ctx.globalAlpha = 1;
+
+  const subject = design.subject;
+  const unit = Math.min(width, height);
+  const portraitLayer = renderPortrait(assets, subject, width, height, target);
+  const { portrait, pixels } = portraitLayer;
+
+  const group = layer(width, height);
+  const outline = subject.outline;
+  if (outline.width > 0 && outline.opacity > 0) {
+    const alpha = group.createImageData(width, height);
+    portraitLayer.distances ??= silhouetteDistances(pixels);
+    paintOutline(alpha.data, pixels, portraitLayer.distances, outline.width * unit);
+    group.putImageData(alpha, 0, 0);
+    group.globalCompositeOperation = 'source-in';
+    group.fillStyle = outline.color;
+    group.fillRect(0, 0, width, height);
+  }
+  const composite = layer(width, height);
+  const shadow = subject.shadow ?? defaultShadow;
+  if (shadow.opacity > 0) {
+    const silhouette = layer(width, height);
+    silhouette.drawImage(portrait.canvas, 0, 0);
+    silhouette.globalCompositeOperation = 'source-in';
+    silhouette.fillStyle = shadow.color;
+    silhouette.fillRect(0, 0, width, height);
+    composite.globalAlpha = shadow.opacity;
+    if (shadow.blur > 0) composite.filter = `blur(${shadow.blur * unit}px)`;
+    composite.drawImage(silhouette.canvas, shadow.x * unit, shadow.y * unit);
+    composite.filter = 'none';
+  }
+  composite.globalAlpha = outline.opacity;
+  if (outline.softness > 0) composite.filter = `blur(${outline.softness * unit}px)`;
+  composite.drawImage(group.canvas, 0, 0);
+  composite.filter = 'none';
+  composite.globalAlpha = 1;
+  composite.drawImage(portrait.canvas, 0, 0);
+
+  if (subject.clip !== 'free') {
+    const mask = layer(width, height);
+    mask.fill(path);
+    const pixels = mask.getImageData(0, 0, width, height);
+    for (let y = 0; y < height; y++) {
+      const top = Math.max(0, Math.min(1, subject.boundary * height - y));
+      for (let x = 0; x < width; x++) {
+        const alpha = (y * width + x) * 4 + 3;
+        pixels.data[alpha] = 255 * clipCoverage(subject.clip, pixels.data[alpha] / 255, top);
+      }
+    }
+    mask.putImageData(pixels, 0, 0);
+    composite.globalCompositeOperation = 'destination-in';
+    composite.drawImage(mask.canvas, 0, 0);
+  }
+  ctx.drawImage(composite.canvas, 0, 0);
+  return output;
+}

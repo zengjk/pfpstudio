@@ -1,0 +1,145 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+
+test('pop-out preview, brush history, templates, autosave and transparent export', async ({ page }) => {
+  const transfers: string[] = [];
+  page.on('request', request => {
+    if (!['GET', 'HEAD'].includes(request.method()) || !request.url().startsWith("data:") && !request.url().startsWith('http://127.0.0.1:4173/')) {
+      transfers.push(request.url());
+    }
+  });
+  await page.goto('/');
+  const editor = page.getByRole('navigation', { name: 'Editor tools' });
+  const preview = page.locator('canvas[aria-label="Portrait preview"]');
+  await expect(preview).toBeVisible();
+  const reference = await preview.evaluate((element: HTMLCanvasElement) => {
+    const context = element.getContext('2d')!;
+    const pixel = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];
+    return { head: pixel(256, 58), lowerOutside: pixel(12, 499), lowerCut: pixel(256, 489) };
+  });
+  expect(reference.head[2]).toBeGreaterThan(reference.head[0]);
+  expect(reference.lowerOutside).toEqual([255, 255, 255, 255]);
+  expect(reference.lowerCut).toEqual([255, 255, 255, 255]);
+
+  const png = await page.evaluate(() => {
+    const source = document.createElement('canvas');
+    source.width = 64;
+    source.height = 64;
+    const context = source.getContext('2d')!;
+    context.fillStyle = '#6a3820';
+    context.fillRect(8, 8, 48, 48);
+    return source.toDataURL('image/png').split(',')[1];
+  });
+  await page.locator('input[type=file][accept*=jpeg]').setInputFiles({
+    name: 'synthetic.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
+  });
+  await expect(page.getByText('Saved on this device')).toBeVisible();
+  await editor.getByRole('button', { name: 'Cutout' }).click();
+  await page.getByRole('button', { name: 'Erase', exact: true }).click();
+  const alpha = () => preview.evaluate((element: HTMLCanvasElement) =>
+    element.getContext('2d')!.getImageData(256, 256, 1, 1).data[3]);
+  expect(await alpha()).toBe(255);
+  const bounds = (await preview.boundingBox())!;
+  await preview.click({ position: { x: bounds.width / 2, y: bounds.height / 2 } });
+  expect(await alpha()).toBe(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  expect(await alpha()).toBe(255);
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  expect(await alpha()).toBe(0);
+
+  await editor.getByRole('button', { name: 'Templates' }).click();
+  await page.getByRole('button', { name: 'After Dark', exact: true }).click();
+  await editor.getByRole('button', { name: 'Shape' }).click();
+  await page.getByLabel('Transparent canvas').check();
+  await expect(page.getByText('Saved on this device')).toBeVisible();
+  await page.reload();
+  await editor.getByRole('button', { name: 'Shape' }).click();
+  await expect(page.getByLabel('Transparent canvas')).toBeChecked();
+  await editor.getByRole('button', { name: 'Templates' }).click();
+  await expect(page.getByRole('button', { name: 'After Dark', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await editor.getByRole('button', { name: 'Export' }).click();
+  await page.getByLabel('Longest edge').selectOption('512');
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download' }).click();
+  const download = await downloading;
+  const path = await download.path();
+  expect(path).toBeTruthy();
+  const exported = await readFile(path!);
+  const dimensions = await page.evaluate(async data => {
+    const blob = await (await fetch('data:image/png;base64,' + data)).blob();
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(bitmap, 0, 0);
+    return [bitmap.width, bitmap.height, context.getImageData(0, 0, 1, 1).data[3]];
+  }, exported.toString('base64'));
+  expect(dimensions).toEqual([512, 512, 0]);
+  expect(transfers).toEqual([]);
+});
+
+test('portable project restores editable settings', async ({ page }) => {
+  await page.goto('/');
+  const tools = page.getByRole('navigation', { name: 'Editor tools' });
+  await tools.getByRole('button', { name: 'Templates' }).click();
+  await page.getByRole('button', { name: 'Blueprint', exact: true }).click();
+  await tools.getByRole('button', { name: 'Export' }).click();
+  const downloadEvent = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save editable project' }).click();
+  const download = await downloadEvent;
+  const file = await readFile((await download.path())!);
+  await tools.getByRole('button', { name: 'Templates' }).click();
+  await page.getByRole('button', { name: 'Sunset Pop', exact: true }).click();
+  await page.locator('input[accept=".pfp"]').setInputFiles({
+    name: 'portrait.pfp', mimeType: 'application/zip', buffer: file,
+  });
+  await expect(page.getByRole('button', { name: 'Blueprint', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('installed production shell reloads offline', async ({ page, context }) => {
+  test.skip(process.env.PFP_E2E_BUILD !== '1', 'Service worker is registered in the production build.');
+  await page.goto('/');
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await context.setOffline(true);
+  try {
+    await page.reload();
+    const tools = page.getByRole('navigation', { name: 'Editor tools' });
+    await tools.getByRole('button', { name: 'Templates' }).click();
+    await page.getByRole('button', { name: 'Blueprint', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Blueprint', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    await context.setOffline(false);
+  }
+});
+
+test('non-square JPEG uses the longest edge and excludes metadata segments', async ({ page }) => {
+  await page.goto('/');
+  const tools = page.getByRole('navigation', { name: 'Editor tools' });
+  await tools.getByRole('button', { name: 'Shape' }).click();
+  await page.getByLabel('Aspect ratio', { exact: true }).fill('2');
+  await tools.getByRole('button', { name: 'Export' }).click();
+  await page.getByLabel('Format', { exact: true }).selectOption('image/jpeg');
+  await page.getByLabel('Longest edge', { exact: true }).selectOption('512');
+  const waiting = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download' }).click();
+  const download = await waiting;
+  const bytes = await readFile((await download.path())!);
+  expect([...bytes.subarray(0, 2)]).toEqual([255, 216]);
+  for (let offset = 2; offset + 4 <= bytes.length;) {
+    expect(bytes[offset]).toBe(255);
+    const kind = bytes[offset + 1];
+    if (kind === 218) break;
+    expect(kind >= 224 && kind <= 239).toBe(false);
+    expect(kind).not.toBe(254);
+    offset += 2 + bytes.readUInt16BE(offset + 2);
+  }
+  const dimensions = await page.evaluate(async source => {
+    const response = await fetch('data:image/jpeg;base64,' + source);
+    const bitmap = await createImageBitmap(await response.blob());
+    const dimensions = [bitmap.width, bitmap.height];
+    bitmap.close();
+    return dimensions;
+  }, bytes.toString('base64'));
+  expect(dimensions).toEqual([512, 256]);
+});

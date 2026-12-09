@@ -1,0 +1,53 @@
+import type { ClipMode, RGB } from './document.ts';
+
+export function renderDimensions(size: number, aspectRatio: number) {
+  return {
+    width: Math.max(1, Math.round(size * Math.min(1, aspectRatio))),
+    height: Math.max(1, Math.round(size * Math.min(1, 1 / aspectRatio))),
+  };
+}
+
+export function clipCoverage(mode: ClipMode, shape: number, top: number) {
+  switch (mode) {
+    case 'free': return 1;
+    case 'full': return shape;
+    case 'top': return Math.max(shape, top);
+    case 'bottom': return Math.max(shape, 1 - top);
+  }
+}
+
+export function mapDuotone(data: Uint8ClampedArray, dark: RGB, light: RGB, strength: number) {
+  for (let i = 0; i < data.length; i += 4) {
+    const tone = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+    for (let channel = 0; channel < 3; channel++) {
+      const mapped = dark[channel] + tone / 255 * (light[channel] - dark[channel]);
+      data[i + channel] += strength * (mapped - data[i + channel]);
+    }
+  }
+}
+
+export function adjustColor(data: Uint8ClampedArray, adjustment: import('./document.ts').ColorAdjustments) {
+  const exposure = 2 ** adjustment.exposure;
+  const contrast = 1 + adjustment.contrast;
+  const saturation = (1 + adjustment.saturation) * (1 - adjustment.grayscale);
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    let r = data[i] / 255;
+    let g = data[i + 1] / 255;
+    let b = data[i + 2] / 255;
+    const luma = .2126 * r + .7152 * g + .0722 * b;
+    const tone = adjustment.brightness + adjustment.shadows * (1 - luma) ** 2 * .5 +
+      adjustment.highlights * luma ** 2 * .5;
+    r = (r * exposure - .5) * contrast + .5 + tone + adjustment.temperature * .18 + adjustment.tint * .09;
+    g = (g * exposure - .5) * contrast + .5 + tone - adjustment.tint * .12;
+    b = (b * exposure - .5) * contrast + .5 + tone - adjustment.temperature * .18 + adjustment.tint * .09;
+    const gray = .2126 * r + .7152 * g + .0722 * b;
+    r = gray + (r - gray) * saturation;
+    g = gray + (g - gray) * saturation;
+    b = gray + (b - gray) * saturation;
+    const sepia = adjustment.sepia;
+    data[i] = 255 * (r + sepia * (.393 * r + .769 * g + .189 * b - r));
+    data[i + 1] = 255 * (g + sepia * (.349 * r + .686 * g + .168 * b - g));
+    data[i + 2] = 255 * (b + sepia * (.272 * r + .534 * g + .131 * b - b));
+  }
+}

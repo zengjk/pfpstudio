@@ -1,0 +1,70 @@
+export type RGB = readonly [number, number, number];
+export type ClipMode = 'free' | 'full' | 'top' | 'bottom';
+export type Shape = 'circle' | 'ellipse' | 'rectangle' | 'rounded' | 'arch' | 'canvas' | 'path';
+
+export const neutralColor = {
+  exposure: 0, brightness: 0, contrast: 0, highlights: 0, shadows: 0,
+  saturation: 0, temperature: 0, tint: 0, grayscale: 0, sepia: 0,
+};
+
+export const defaultShadow = { color: '#19152a', x: .012, y: .02, blur: .018, opacity: 0 };
+export type ColorAdjustments = typeof neutralColor;
+
+export interface Design {
+  schemaVersion: 1;
+  name: string;
+  aspectRatio: number;
+  canvasFill: string | null;
+  background: {
+    shape: Shape;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    rotation: number;
+    path?: string;
+    fill: { type: 'solid'; color: string; opacity?: number } |
+      { type: 'linear'; angle: number; stops: Stop[] } |
+      { type: 'radial'; x: number; y: number; radius: number; stops: Stop[] } |
+      { type: 'transparent' };
+  };
+  subject: {
+    x: number;
+    y: number;
+    scale: number;
+    rotation: number;
+    flipX: boolean;
+    flipY: boolean;
+    clip: ClipMode;
+    boundary: number;
+    duotone: { dark: RGB; light: RGB; strength: number };
+    color?: ColorAdjustments;
+    shadow?: typeof defaultShadow;
+    outline: { color: string; width: number; opacity: number; softness: number };
+  };
+}
+
+export interface Stop {
+  position: number;
+  color: string;
+}
+
+export const sunsetPop: Design = {
+  schemaVersion: 1,
+  name: 'Sunset Pop',
+  aspectRatio: 1,
+  canvasFill: '#ffffff',
+  background: {
+    shape: 'circle', x: 0.5, y: 0.54, width: 0.78, height: 0.78, rotation: 0,
+    fill: {
+      type: 'linear', angle: 90,
+      stops: [{ position: 0, color: '#ffb54e' }, { position: 1, color: '#df93b8' }],
+    },
+  },
+  subject: {
+    x: 0.5, y: 0.5, scale: 1, rotation: 0, flipX: false, flipY: false,
+    clip: 'top', boundary: 0.54,
+    duotone: { dark: [23, 23, 47], light: [218, 220, 235], strength: 1 },
+    outline: { color: '#ffffff', width: 0.018, opacity: 1, softness: 0.001 },
+  },
+};

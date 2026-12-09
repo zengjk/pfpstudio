@@ -1,0 +1,55 @@
+import { createHash } from 'node:crypto';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+async function files(directory) {
+  const entries = await readdir(join('dist', directory), { withFileTypes: true });
+  return (await Promise.all(entries.map(entry => {
+    const path = join(directory, entry.name);
+    return entry.isDirectory() ? files(path) : path;
+  }))).flat();
+}
+
+const all = (await files('')).filter(name => name !== 'sw.js').sort();
+const shell = all.filter(name => !name.endsWith('.onnx') && !name.endsWith('.wasm'));
+const hash = createHash('sha256');
+for (const filename of all) {
+  hash.update(filename);
+  hash.update(await readFile(join('dist', filename)));
+}
+const version = hash.digest('hex').slice(0, 20);
+
+await writeFile('dist/sw.js', `
+const prefix = 'pfp-studio:' + self.registration.scope + ':';
+const version = prefix + ${JSON.stringify(version)};
+const shell = ${JSON.stringify(shell.map(name => './' + name))};
+const resources = new Set(${JSON.stringify(all)}.map(name => new URL(name, self.registration.scope).href));
+const index = new URL('index.html', self.registration.scope).href;
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(version).then(cache => cache.addAll(shell)));
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key.startsWith(prefix) && key !== version).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;
+  if (!resources.has(request.url) && request.mode !== 'navigate') return;
+  event.respondWith((async () => {
+    const cache = await caches.open(version);
+    if (request.mode === 'navigate') return (await cache.match(index)) ?? fetch(request);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response.ok && response.status === 200) await cache.put(request, response.clone()).catch(() => {});
+    return response;
+  })());
+});
+`);

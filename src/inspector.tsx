@@ -1,6 +1,6 @@
 import { neutralFilm } from './render/film.ts';
 import { useState } from 'react';
-import { defaultPath, defaultShadow, isCustomPath, neutralColor, type Design, type RGB } from './render/document.ts';
+import { defaultGlow, defaultOffset, defaultOuterOutline, defaultPath, defaultShadow, isCustomPath, neutralColor, type Design, type RGB } from './render/document.ts';
 
 export function Range({ label, value, min, max, step = .01, onChange }: {
   label: string; value: number; min: number; max: number; step?: number; onChange: (value: number) => void;
@@ -46,6 +46,9 @@ export function ColorPanel({ subject, change }: { subject: Subject; change: (pat
 export function EffectsPanel({ subject, change }: { subject: Subject; change: (patch: Partial<Subject>) => void }) {
   const { outline } = subject;
   const shadow = subject.shadow ?? defaultShadow;
+  const glow = subject.glow ?? defaultGlow;
+  const offset = subject.offset ?? defaultOffset;
+  const outerOutline = subject.outerOutline ?? defaultOuterOutline;
   return <>
     <Color label="Outline color" value={outline.color} change={color => change({ outline: { ...outline, color } })} />
     <Range label="Outline width" value={outline.width} min={0} max={.06} step={.001} onChange={width => change({ outline: { ...outline, width } })} />
@@ -56,6 +59,23 @@ export function EffectsPanel({ subject, change }: { subject: Subject; change: (p
     <Range label="Shadow X offset" value={shadow.x} min={-.16} max={.16} step={.001} onChange={x => change({ shadow: { ...shadow, x } })} />
     <Range label="Shadow Y offset" value={shadow.y} min={-.16} max={.16} step={.001} onChange={y => change({ shadow: { ...shadow, y } })} />
     <Range label="Shadow blur" value={shadow.blur} min={0} max={.1} step={.001} onChange={blur => change({ shadow: { ...shadow, blur } })} />
+    <details><summary>Outer glow</summary>
+      <Color label="Glow color" value={glow.color} change={color => change({ glow: { ...glow, color } })} />
+      <Range label="Glow intensity" value={glow.opacity} min={0} max={1} onChange={opacity => change({ glow: { ...glow, opacity } })} />
+      <Range label="Glow radius" value={glow.blur} min={0} max={.1} step={.001} onChange={blur => change({ glow: { ...glow, blur } })} />
+    </details>
+    <details><summary>Second outline</summary>
+      <Color label="Second outline color" value={outerOutline.color} change={color => change({ outerOutline: { ...outerOutline, color } })} />
+      <Range label="Second outline width" value={outerOutline.width} min={0} max={.12} step={.001} onChange={width => change({ outerOutline: { ...outerOutline, width } })} />
+      <Range label="Second outline opacity" value={outerOutline.opacity} min={0} max={1} onChange={opacity => change({ outerOutline: { ...outerOutline, opacity } })} />
+      <Range label="Second outline softness" value={outerOutline.softness} min={0} max={.033} step={.001} onChange={softness => change({ outerOutline: { ...outerOutline, softness } })} />
+    </details>
+    <details><summary>Offset silhouette</summary>
+      <Color label="Silhouette color" value={offset.color} change={color => change({ offset: { ...offset, color } })} />
+      <Range label="Silhouette opacity" value={offset.opacity} min={0} max={1} onChange={opacity => change({ offset: { ...offset, opacity } })} />
+      <Range label="Silhouette X offset" value={offset.x} min={-.16} max={.16} step={.001} onChange={x => change({ offset: { ...offset, x } })} />
+      <Range label="Silhouette Y offset" value={offset.y} min={-.16} max={.16} step={.001} onChange={y => change({ offset: { ...offset, y } })} />
+    </details>
   </>;
 }
 

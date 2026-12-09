@@ -37,6 +37,13 @@ export function validDesign(value: unknown): value is Design {
       !record(outline) || !color(outline.color) || !values(outline, { width: [0, .06], opacity: [0, 1], softness: [0, .033] })) return false;
   if (shadow !== undefined && (!record(shadow) || !color(shadow.color) ||
       !values(shadow, { x: [-.16, .16], y: [-.16, .16], blur: [0, .1], opacity: [0, 1] }))) return false;
+  const { glow, offset, outerOutline } = subject;
+  if (glow !== undefined && (!record(glow) || !color(glow.color) ||
+      !values(glow, { blur: [0, .1], opacity: [0, 1] }))) return false;
+  if (offset !== undefined && (!record(offset) || !color(offset.color) ||
+      !values(offset, { x: [-.16, .16], y: [-.16, .16], opacity: [0, 1] }))) return false;
+  if (outerOutline !== undefined && (!record(outerOutline) || !color(outerOutline.color) ||
+      !values(outerOutline, { width: [0, .12], opacity: [0, 1], softness: [0, .033] }))) return false;
   if (subject.color !== undefined && (!record(subject.color) ||
       !values(subject.color, { ...Object.fromEntries(Object.keys(neutralColor).map(key => [key, [-1, 1]])),
         exposure: [-2, 2], sepia: [0, 1], grayscale: [0, 1] }))) return false;

@@ -1,5 +1,5 @@
 import { applyFilm } from './film.ts';
-import { defaultShadow, isCustomPath, type Design } from './document.ts';
+import { defaultGlow, defaultOffset, defaultOuterOutline, defaultShadow, isCustomPath, type Design } from './document.ts';
 import { adjustColor, clipCoverage, clippingPlane, mapDuotone, renderDimensions } from './pixels.ts';
 import { paintOutline, silhouetteDistances } from './distance.ts';
 
@@ -151,33 +151,39 @@ export function render(design: Design, assets: PortraitAssets, size: number, tar
   const portraitLayer = renderPortrait(assets, subject, width, height, target);
   const { portrait, pixels } = portraitLayer;
 
-  const group = layer(width, height);
-  const outline = subject.outline;
-  if (outline.width > 0 && outline.opacity > 0) {
-    const alpha = group.createImageData(width, height);
-    portraitLayer.distances ??= silhouetteDistances(pixels);
-    paintOutline(alpha.data, pixels, portraitLayer.distances, outline.width * unit);
-    group.putImageData(alpha, 0, 0);
-    group.globalCompositeOperation = 'source-in';
-    group.fillStyle = outline.color;
-    group.fillRect(0, 0, width, height);
-  }
   const composite = layer(width, height);
   const shadow = subject.shadow ?? defaultShadow;
-  if (shadow.opacity > 0) {
-    const silhouette = layer(width, height);
-    silhouette.drawImage(portrait.canvas, 0, 0);
-    silhouette.globalCompositeOperation = 'source-in';
-    silhouette.fillStyle = shadow.color;
-    silhouette.fillRect(0, 0, width, height);
-    composite.globalAlpha = shadow.opacity;
-    if (shadow.blur > 0) composite.filter = `blur(${shadow.blur * unit}px)`;
-    composite.drawImage(silhouette.canvas, shadow.x * unit, shadow.y * unit);
-    composite.filter = 'none';
+  const glow = subject.glow ?? defaultGlow;
+  const offset = subject.offset ?? defaultOffset;
+  let tintLayer: CanvasRenderingContext2D | undefined;
+  for (const effect of [{ ...glow, x: 0, y: 0 }, shadow, { ...offset, blur: 0 }]) {
+    if (effect.opacity <= 0) continue;
+    tintLayer ??= layer(width, height);
+    tintLayer.globalCompositeOperation = 'copy';
+    tintLayer.drawImage(portrait.canvas, 0, 0);
+    tintLayer.globalCompositeOperation = 'source-in';
+    tintLayer.fillStyle = effect.color;
+    tintLayer.fillRect(0, 0, width, height);
+    composite.globalAlpha = effect.opacity;
+    composite.filter = effect.blur ? `blur(${effect.blur * unit}px)` : 'none';
+    composite.drawImage(tintLayer.canvas, effect.x * unit, effect.y * unit);
   }
-  composite.globalAlpha = outline.opacity;
-  if (outline.softness > 0) composite.filter = `blur(${outline.softness * unit}px)`;
-  composite.drawImage(group.canvas, 0, 0);
+
+  let strokeLayer: CanvasRenderingContext2D | undefined;
+  for (const outline of [subject.outerOutline ?? defaultOuterOutline, subject.outline]) {
+    if (outline.width <= 0 || outline.opacity <= 0) continue;
+    strokeLayer ??= layer(width, height);
+    const alpha = strokeLayer.createImageData(width, height);
+    portraitLayer.distances ??= silhouetteDistances(pixels);
+    paintOutline(alpha.data, pixels, portraitLayer.distances, outline.width * unit);
+    strokeLayer.putImageData(alpha, 0, 0);
+    strokeLayer.globalCompositeOperation = 'source-in';
+    strokeLayer.fillStyle = outline.color;
+    strokeLayer.fillRect(0, 0, width, height);
+    composite.globalAlpha = outline.opacity;
+    composite.filter = outline.softness ? `blur(${outline.softness * unit}px)` : 'none';
+    composite.drawImage(strokeLayer.canvas, 0, 0);
+  }
   composite.filter = 'none';
   composite.globalAlpha = 1;
   composite.drawImage(portrait.canvas, 0, 0);

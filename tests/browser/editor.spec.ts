@@ -362,3 +362,19 @@ test('alignment guide appears during a snapped drag and clears on release', asyn
   await expect(page.locator('.guide')).toHaveCount(0);
   await expect(page.getByLabel('Horizontal position', { exact: true })).toHaveValue('0.5');
 });
+
+test('glow and offset silhouette stay within the pop-out clip', async ({ page }) => {
+  await page.goto('/');
+  const tools = page.getByRole('navigation', { name: 'Editor tools' });
+  await tools.getByRole('button', { name: 'Shape' }).click();
+  await page.getByLabel('Transparent canvas').check();
+  await tools.getByRole('button', { name: 'Effects' }).click();
+  await page.getByText('Outer glow', { exact: true }).click();
+  await page.getByLabel('Glow intensity', { exact: true }).press('End');
+  await page.getByText('Offset silhouette', { exact: true }).click();
+  await page.getByLabel('Silhouette opacity', { exact: true }).press('End');
+  await page.getByLabel('Silhouette Y offset', { exact: true }).press('End');
+  const outside = await page.locator('canvas[aria-label="Portrait preview"]').evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext('2d')!.getImageData(256, 489, 1, 1).data[3]);
+  expect(outside).toBe(0);
+});

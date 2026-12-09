@@ -18,6 +18,9 @@ export const neutralColor = {
 };
 
 export const defaultShadow = { color: '#19152a', x: .012, y: .02, blur: .018, opacity: 0 };
+export const defaultGlow = { color: '#ffc86c', blur: .024, opacity: 0 };
+export const defaultOffset = { color: '#6658d8', x: .02, y: .02, opacity: 0 };
+export const defaultOuterOutline = { color: '#2f2744', width: .034, opacity: 0, softness: 0 };
 export type ColorAdjustments = typeof neutralColor;
 
 export interface Design {
@@ -52,6 +55,9 @@ export interface Design {
     color?: ColorAdjustments;
     film?: Film;
     shadow?: typeof defaultShadow;
+    glow?: typeof defaultGlow;
+    offset?: typeof defaultOffset;
+    outerOutline?: typeof defaultOuterOutline;
     outline: { color: string; width: number; opacity: number; softness: number };
   };
 }

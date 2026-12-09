@@ -3,3 +3,4 @@ dist/
 public/models/*.onnx
 playwright-report/
 test-results/
+public/models/*.partial

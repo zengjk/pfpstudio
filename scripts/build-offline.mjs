@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import model from '../src/matting/model.json' with { type: 'json' };
 
 async function files(directory) {
   const entries = await readdir(join('dist', directory), { withFileTypes: true });
@@ -15,7 +16,11 @@ const shell = all.filter(name => !name.endsWith('.onnx') && !name.endsWith('.was
 const hash = createHash('sha256');
 for (const filename of all) {
   hash.update(filename);
-  hash.update(await readFile(join('dist', filename)));
+  const bytes = await readFile(join('dist', filename));
+  if (filename === `models/${model.filename}` && createHash('sha256').update(bytes).digest('hex') !== model.sha256) {
+    throw new Error('MODNet integrity check failed. Run npm run models:download before building.');
+  }
+  hash.update(bytes);
 }
 const version = hash.digest('hex').slice(0, 20);
 

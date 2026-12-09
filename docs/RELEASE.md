@@ -57,3 +57,7 @@ VITE_PFP_MODEL=quantized PFP_PORTRAITS=/absolute/path npm run verify:release
 ```
 
 The quantized reports use distinct output directories and include the artifact filename. Run the baseline with the same corpus and the default model selection.
+
+## Offline TypeScript checks
+
+A TypeScript 5.8.3 compiler retrieved from the Deno v2.3.0 source tree transpiled all 38 application, configuration, and browser-test TypeScript files, including TSX, with zero syntax diagnostics. A separate strict semantic check of 21 source modules using the matching ES2022 and DOM declarations returned zero diagnostics. The semantic check excluded the React UI and modules requiring unavailable package declarations, including the ONNX provider and ZIP integration. The configured full-project `npm run typecheck` still requires installed npm dependencies. [Compiler provenance](https://github.com/denoland/deno/blob/v2.3.0/cli/tsc/00_typescript.js)

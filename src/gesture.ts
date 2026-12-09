@@ -36,3 +36,40 @@ export function transformPose(pose: Pose, first: readonly Point[], current: read
     rotation: ((rotation + 180) % 360 + 360) % 360 - 180,
   };
 }
+
+export function snapPosition(pose: Pose, shape: Design['background'], width: number, height: number, distance = 8) {
+  const unit = Math.min(width, height);
+  const xTargets = [.5];
+  const yTargets = [.5];
+  if (shape.shape !== 'canvas') {
+    const angle = shape.rotation * Math.PI / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const w = shape.width * unit / 2;
+    const h = shape.height * unit / 2;
+    const rx = shape.shape === 'circle' ? w : shape.shape === 'ellipse'
+      ? Math.hypot(w * cos, h * sin) : Math.abs(w * cos) + Math.abs(h * sin);
+    const ry = shape.shape === 'circle' ? w : shape.shape === 'ellipse'
+      ? Math.hypot(w * sin, h * cos) : Math.abs(w * sin) + Math.abs(h * cos);
+    xTargets.push(shape.x, shape.x - rx / width, shape.x + rx / width);
+    yTargets.push(shape.y, shape.y - ry / height, shape.y + ry / height);
+  }
+
+  function closest(value: number, targets: number[], pixels: number) {
+    let match: number | undefined;
+    let limit = distance;
+    for (const target of targets) {
+      if (target < 0 || target > 1) continue;
+      const gap = Math.abs(target - value) * pixels;
+      if (gap < limit) {
+        limit = gap;
+        match = target;
+      }
+    }
+    return match;
+  }
+
+  const x = closest(pose.x, xTargets, width);
+  const y = closest(pose.y, yTargets, height);
+  return { pose: { ...pose, x: x ?? pose.x, y: y ?? pose.y }, guides: { x, y } };
+}

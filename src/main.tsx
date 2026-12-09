@@ -10,7 +10,7 @@ import { encodeBaseMatte, readProject, restoreAssets, writeProject } from './sto
 import { templates } from './templates.ts';
 import { invertPalette, readLibrary, storeLibrary, type TemplateLibrary } from './template-library.ts';
 import { ColorPanel, EffectsPanel, Range, ShapePanel } from './inspector.tsx';
-import { transformPose, type Pose } from './gesture.ts';
+import { snapPosition, transformPose, type Pose } from './gesture.ts';
 import { encodeImage, type ExportFormat } from './render/export.ts';
 import './styles.css';
 
@@ -28,6 +28,8 @@ function App() {
     points: Map<number, Point>; start: Point[]; subject: Pose; latest: Pose | null; group: string;
   } | null>(null);
   const [pose, setPose] = useState<Pose | null>(null);
+  const [snap, setSnap] = useState(false);
+  const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
   const [brush, setBrush] = useState<Stroke['mode'] | null>(null);
   const [brushRadius, setBrushRadius] = useState(.035);
   const [brushSoftness, setBrushSoftness] = useState(.4);
@@ -141,6 +143,7 @@ function App() {
     }
     gesture.current = null;
     setPose(null);
+    setGuides({});
     const result = active.latest;
     if (!commit || !result) return;
     setHistory(value => editHistory(value, {
@@ -214,6 +217,7 @@ function App() {
       gesture.current = null;
       setDraft(null);
       setPose(null);
+      setGuides({});
       setAssets(photo);
       setHistory(value => createHistory({ ...value.current, refinement: emptyRefinement }));
       setView('design');
@@ -335,6 +339,7 @@ function App() {
       setHistory(createHistory({ design: project.design, refinement: project.refinement }));
       setDraft(null);
       setPose(null);
+      setGuides({});
       setView('design');
       setMessage('');
     } catch (error) {
@@ -442,8 +447,13 @@ function App() {
               if (movement?.points.has(event.pointerId)) {
                 movement.points.set(event.pointerId, viewportPoint(event));
                 const bounds = event.currentTarget.getBoundingClientRect();
-                movement.latest = transformPose(movement.subject, movement.start, [...movement.points.values()], bounds.width, bounds.height);
-                setPose(movement.latest);
+                const next = transformPose(movement.subject, movement.start, [...movement.points.values()], bounds.width, bounds.height);
+                const aligned = snap && movement.points.size === 1
+                  ? snapPosition(next, design.background, bounds.width, bounds.height)
+                  : { pose: next, guides: {} };
+                movement.latest = aligned.pose;
+                setPose(aligned.pose);
+                setGuides(aligned.guides);
                 return;
               }
               const active = activeStroke.current;
@@ -456,6 +466,8 @@ function App() {
             onPointerCancel={event => { finishStroke(event, false); finishPose(event, false); }}
             onLostPointerCapture={event => { finishStroke(event, false); finishPose(event, false); }}
           />
+          {guides.x !== undefined && <span aria-hidden="true" className="guide guide-x" style={{ left: `${guides.x * 100}%` }} />}
+          {guides.y !== undefined && <span aria-hidden="true" className="guide guide-y" style={{ top: `${guides.y * 100}%` }} />}
           </div>
         </div>
         <label><input type="checkbox" checked={avatar} onChange={event => setAvatar(event.target.checked)} /> Circle preview</label>
@@ -488,6 +500,7 @@ function App() {
           <Range label="Rotation" value={design.subject.rotation} min={-180} max={180} step={1} onChange={rotation => subject({ rotation })} />
           <button onClick={() => subject({ flipX: !design.subject.flipX })}>Flip horizontal</button>
           <button onClick={() => subject({ flipY: !design.subject.flipY })}>Flip vertical</button>
+          <label><input type="checkbox" checked={snap} onChange={event => setSnap(event.target.checked)} /> Snap to center and shape bounds</label>
           <button onClick={() => subject({ x: .5, y: .5 })}>Center</button>
           <button onClick={() => subject({ x: .5 })}>Center horizontally</button>
           <button onClick={() => subject({ y: .5 })}>Center vertically</button>

@@ -344,3 +344,21 @@ test('non-square designs show a circular crop without changing the design canvas
   await expect(canvas).toHaveAttribute('width', '512');
   await expect(canvas).toHaveAttribute('height', '128');
 });
+
+test('alignment guide appears during a snapped drag and clears on release', async ({ page }) => {
+  await page.goto('/');
+  const preview = page.locator('canvas[aria-label="Portrait preview"]');
+  await expect(preview).toHaveAttribute('width', '512');
+  await page.getByLabel('Snap to center and shape bounds').check();
+  const bounds = (await preview.boundingBox())!;
+  const x = bounds.x + bounds.width / 2;
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 4, y + 4);
+  await expect(page.locator('.guide-x')).toBeVisible();
+  await expect(page.locator('.guide-y')).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator('.guide')).toHaveCount(0);
+  await expect(page.getByLabel('Horizontal position', { exact: true })).toHaveValue('0.5');
+});

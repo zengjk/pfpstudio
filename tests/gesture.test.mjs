@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { transformPose } from '../src/gesture.ts';
+import { snapPosition, transformPose } from '../src/gesture.ts';
 
 const pose = { x: .5, y: .5, scale: 1, rotation: 0 };
 
@@ -21,4 +21,15 @@ test('drags retain the same position range the inspector can display', () => {
   const start = [{ x: 0, y: 0 }];
   const finish = [{ x: -2000, y: 2000 }];
   assert.deepEqual(transformPose(pose, start, finish, 200, 100), { ...pose, x: -1, y: 2 });
+});
+
+
+test('snapping uses displayed pixels and shape bounds in a non-square canvas', () => {
+  const shape = { shape: 'circle', width: .5, height: .5, rotation: 0, x: .4, y: .4 };
+  const result = snapPosition({ ...pose, x: .27, y: .66 }, shape, 400, 200);
+  assert.equal(result.pose.x, .275);
+  assert.equal(result.pose.y, .65);
+  assert.deepEqual(result.guides, { x: .275, y: .65 });
+  const outsideTolerance = snapPosition({ ...pose, x: .255, y: .8 }, shape, 800, 200);
+  assert.deepEqual(outsideTolerance.guides, { x: undefined, y: undefined });
 });

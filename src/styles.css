@@ -64,3 +64,7 @@ fieldset button { margin-top: .4rem; }
 aside form { display: grid; gap: .5rem; }
 
 aside textarea, aside select, aside input { max-width: 100%; }
+.paper { position: relative; }
+.guide { position: absolute; pointer-events: none; background: #29dfff; box-shadow: 0 0 0 1px #00272b66; }
+.guide-x { width: 1px; inset-block: 0; }
+.guide-y { height: 1px; inset-inline: 0; }

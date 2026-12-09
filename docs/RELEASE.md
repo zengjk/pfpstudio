@@ -16,11 +16,11 @@ The app targets the 25.9 MB FP32 ONNX export of MODNet by Xenova, derived from t
 
 The dependency-free numerical tests cover dimensions, pop-out coverage, duotone alpha, RGB tensor preprocessing and conversion of fractional matte output. The shell cannot resolve the public npm registry or download the model in this workspace, so the typecheck, build, browser tests and real inference are unverified. No device timings are available.
 
-The Playwright workflow is configured for Chromium, Firefox, WebKit, an emulated iPhone 13 and an emulated Pixel 7. The Pixel profile checks two-touch transform and grouped undo via Chromium’s DevTools Protocol. Run `npm run test:e2e` against the development server, or `PFP_E2E_BUILD=1 npm run test:e2e` against a production build. Real-device iOS and Android coverage is still pending.
+The Playwright workflow is configured for Chromium, Firefox, WebKit, an emulated iPhone 13 and an emulated Pixel 7. The Pixel profile checks two-touch transform and grouped undo via Chromium’s DevTools Protocol. Run `npm run test:e2e` against the development server, or `PFP_E2E_BUILD=1 npm run test:e2e` against a production build. Real-device iOS and Android coverage is still pending, including the mobile front-camera file picker. Browser camera availability and returned file format depend on the device.
 
 ## P1 coverage
 
-Portable ZIP projects, template batch export and the offline shell are implemented and awaiting browser verification. Automatic face positioning, group subject selection, HEIC, camera capture, snapping, image/pattern/texture fills, glow and silhouette variants, detail and film effects, palette generation beyond reversing gradient stops remain open.
+Portable ZIP projects, template batch export and the offline shell are implemented and awaiting browser verification. Automatic face positioning, group subject selection, HEIC, snapping, image/pattern/texture fills, glow and silhouette variants, detail and film effects, palette generation beyond reversing gradient stops remain open.
 
 ## Renderer measurements
 

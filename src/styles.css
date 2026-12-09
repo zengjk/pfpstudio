@@ -21,11 +21,13 @@ aside label:has([type="checkbox"]) { display: flex; align-items: center; }
 .viewport { background: #24231f; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; min-width: 0; padding: 1rem; gap: .75rem; }
 .canvas-region { display: grid; place-items: center; width: 100%; container-type: size; }
 .paper { display: grid; place-items: center; max-width: 100%; background: repeating-conic-gradient(#cacaca 0 25%, #e4e4e4 0 50%) 0 / 16px 16px; box-shadow: 0 1rem 2rem #0006; }
-.paper.avatar { border-radius: 50%; overflow: hidden; }
+.paper.avatar { clip-path: circle(closest-side); }
+.camera-control { display: none; }
 canvas { display: block; width: 100%; height: auto; }
 @media (max-width: 760px) {
   .studio { grid-template: auto minmax(0, 1fr) minmax(7rem, 29dvh) auto / minmax(0, 1fr); }
   header, .viewport, aside, nav { grid-column: 1; }
+  .camera-control { display: block; }
   .viewport { grid-row: 2; padding: .5rem; gap: .4rem; }
   aside { grid-row: 3; border-left: 0; border-top: 1px solid #3c3830; }
   nav {

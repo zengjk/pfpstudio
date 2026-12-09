@@ -54,6 +54,7 @@ function App() {
   const [avatar, setAvatar] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const projectPicker = useRef<HTMLInputElement>(null);
+  const cameraPicker = useRef<HTMLInputElement>(null);
   const preview = useRef<HTMLCanvasElement>(null);
   const generation = useRef<AbortController | null>(null);
   const editedAssets = useMemo(() => refinedAssets(assets, refinement, draft), [assets, refinement, draft]);
@@ -466,6 +467,11 @@ function App() {
           event.currentTarget.value = '';
           if (file) void importPhoto(file);
         }} />
+        <input hidden ref={cameraPicker} type="file" accept="image/*" capture="user" onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void importPhoto(file);
+        }} />
         <input hidden ref={projectPicker} type="file" accept=".pfp" onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
@@ -473,6 +479,7 @@ function App() {
         }} />
         {tool === 'Photo' && <>
           <button onClick={() => picker.current?.click()}>Choose photo</button>
+          <button className="camera-control" onClick={() => cameraPicker.current?.click()}>Take photo</button>
           <button onClick={() => projectPicker.current?.click()}>Open project</button>
           <p>Drop or paste a JPEG, PNG or WebP.</p>
           <Range label="Horizontal position" value={design.subject.x} min={-1} max={2} onChange={x => subject({ x })} />

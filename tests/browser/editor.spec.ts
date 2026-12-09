@@ -330,3 +330,17 @@ test('downloads the complete built-in template collection at the chosen size', a
     expect([header.getUint32(16), header.getUint32(20)]).toEqual([512, 512]);
   }
 });
+
+test('non-square designs show a circular crop without changing the design canvas', async ({ page }) => {
+  await page.goto('/');
+  const tools = page.getByRole('navigation', { name: 'Editor tools' });
+  await tools.getByRole('button', { name: 'Shape' }).click();
+  await page.getByLabel('Aspect ratio', { exact: true }).press('End');
+  const canvas = page.locator('canvas[aria-label="Portrait preview"]');
+  await expect(canvas).toHaveAttribute('width', '512');
+  await expect(canvas).toHaveAttribute('height', '128');
+  await page.getByLabel('Circle preview').check();
+  await expect(page.locator('.paper')).toHaveCSS('clip-path', 'circle(closest-side)');
+  await expect(canvas).toHaveAttribute('width', '512');
+  await expect(canvas).toHaveAttribute('height', '128');
+});

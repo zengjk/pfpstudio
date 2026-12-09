@@ -35,3 +35,12 @@ test('long locally edited brush sessions remain eligible for restore', () => {
     strokes: [{ mode: 'erase', radius: .02, softness: .4, points }],
   }));
 });
+
+test('pattern fills round-trip with normalized spacing and reject invalid spacing', () => {
+  const riso = templates.find(template => template.name === 'Riso');
+  assert.equal(riso.background.fill.type, 'pattern');
+  assert(validDesign(riso));
+  const invalid = structuredClone(riso);
+  invalid.background.fill.spacing = 0;
+  assert(!validDesign(invalid));
+});

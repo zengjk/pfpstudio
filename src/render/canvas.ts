@@ -61,6 +61,22 @@ function backgroundPaint(ctx: CanvasRenderingContext2D, background: Design['back
   const unit = Math.min(width, height);
   const cx = background.shape === 'canvas' ? width / 2 : background.x * width;
   const cy = background.shape === 'canvas' ? height / 2 : background.y * height;
+  if (fill.type === 'pattern') {
+    const tileSize = 64;
+    const tile = layer(tileSize, tileSize);
+    tile.fillStyle = fill.paper;
+    tile.fillRect(0, 0, tileSize, tileSize);
+    tile.fillStyle = fill.ink;
+    tile.beginPath();
+    tile.arc(tileSize / 2, tileSize / 2, fill.size * tileSize / 2, 0, Math.PI * 2);
+    tile.fill();
+    const pattern = ctx.createPattern(tile.canvas, 'repeat');
+    if (!pattern) return fill.paper;
+    const scale = fill.spacing * unit / tileSize;
+    pattern.setTransform(new DOMMatrix().translate(cx, cy).rotate(fill.angle).scale(scale)
+      .translate(-tileSize / 2, -tileSize / 2));
+    return pattern;
+  }
   let gradient: CanvasGradient;
   if (fill.type === 'linear') {
     const angle = fill.angle * Math.PI / 180;

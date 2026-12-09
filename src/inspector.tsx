@@ -1,6 +1,6 @@
 import { neutralFilm } from './render/film.ts';
 import { useState } from 'react';
-import { defaultGlow, defaultOffset, defaultOuterOutline, defaultPath, defaultShadow, isCustomPath, neutralColor, type Design, type RGB } from './render/document.ts';
+import { defaultGlow, defaultOffset, defaultOuterOutline, defaultPath, defaultPattern, defaultShadow, isCustomPath, neutralColor, type Design, type RGB } from './render/document.ts';
 
 export function Range({ label, value, min, max, step = .01, onChange }: {
   label: string; value: number; min: number; max: number; step?: number; onChange: (value: number) => void;
@@ -104,13 +104,21 @@ export function ShapePanel({ design, change }: { design: Design; change: (edit: 
         case 'solid': update({ fill: { type: 'solid', color: colors[0].color } }); break;
         case 'linear': update({ fill: { type: 'linear', angle: 90, stops: colors } }); break;
         case 'radial': update({ fill: { type: 'radial', x: .5, y: .5, radius: .5, stops: colors } }); break;
+        case 'pattern': update({ fill: defaultPattern }); break;
         case 'transparent': update({ fill: { type: 'transparent' } }); break;
       }
     }}><option value="solid">Solid</option><option value="linear">Linear gradient</option>
-      <option value="radial">Radial gradient</option><option value="transparent">Transparent</option></select></label>
+      <option value="radial">Radial gradient</option><option value="pattern">Dot pattern</option><option value="transparent">Transparent</option></select></label>
     {fill.type === 'solid' && <>
       <Color label="Fill color" value={fill.color} change={color => update({ fill: { ...fill, color } })} />
       <Range label="Fill opacity" value={fill.opacity ?? 1} min={0} max={1} onChange={opacity => update({ fill: { ...fill, opacity } })} />
+    </>}
+    {fill.type === 'pattern' && <>
+      <Color label="Pattern paper" value={fill.paper} change={paper => update({ fill: { ...fill, paper } })} />
+      <Color label="Pattern ink" value={fill.ink} change={ink => update({ fill: { ...fill, ink } })} />
+      <Range label="Dot size" value={fill.size} min={.05} max={.95} onChange={size => update({ fill: { ...fill, size } })} />
+      <Range label="Dot spacing" value={fill.spacing} min={.015} max={.25} step={.001} onChange={spacing => update({ fill: { ...fill, spacing } })} />
+      <Range label="Pattern rotation" value={fill.angle} min={0} max={360} step={1} onChange={angle => update({ fill: { ...fill, angle } })} />
     </>}
     {fill.type === 'linear' && <Range label="Gradient angle" value={fill.angle} min={0} max={360} step={1}
       onChange={angle => update({ fill: { ...fill, angle } })} />}

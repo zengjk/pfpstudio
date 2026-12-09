@@ -1,4 +1,4 @@
-import { sunsetPop, type Design, type RGB } from './render/document.ts';
+import { defaultPattern, sunsetPop, type Design, type RGB } from './render/document.ts';
 
 interface Palette {
   name: string;
@@ -34,7 +34,7 @@ export const templates: readonly Design[] = [sunsetPop, ...palettes.map((palette
     ...sunsetPop.background,
     shape: palette.shape,
     height: palette.shape === 'ellipse' ? .66 : .81,
-    fill: {
+    fill: palette.name === 'Riso' ? { ...defaultPattern, paper: palette.end, ink: palette.start } : {
       type: 'linear',
       angle: palette.angle,
       stops: [{ position: 0, color: palette.start }, { position: 1, color: palette.end }],

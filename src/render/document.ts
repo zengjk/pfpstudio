@@ -23,6 +23,15 @@ export const defaultOffset = { color: '#6658d8', x: .02, y: .02, opacity: 0 };
 export const defaultOuterOutline = { color: '#2f2744', width: .034, opacity: 0, softness: 0 };
 export type ColorAdjustments = typeof neutralColor;
 
+export const defaultPattern = {
+  type: 'pattern' as const,
+  paper: '#f9d78d',
+  ink: '#d65d7d',
+  size: .28,
+  spacing: .075,
+  angle: 25,
+};
+
 export interface Design {
   schemaVersion: 1;
   name: string;
@@ -39,6 +48,7 @@ export interface Design {
     fill: { type: 'solid'; color: string; opacity?: number } |
       { type: 'linear'; angle: number; stops: Stop[] } |
       { type: 'radial'; x: number; y: number; radius: number; stops: Stop[] } |
+      typeof defaultPattern |
       { type: 'transparent' };
   };
   subject: {

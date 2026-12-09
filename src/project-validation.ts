@@ -56,6 +56,8 @@ export function validDesign(value: unknown): value is Design {
   if (!record(fill)) return false;
   if (fill.type === 'transparent') return true;
   if (fill.type === 'solid') return color(fill.color) && (fill.opacity === undefined || values(fill, { opacity: [0, 1] }));
+  if (fill.type === 'pattern') return color(fill.paper) && color(fill.ink) &&
+    values(fill, { size: [.05, .95], spacing: [.015, .25], angle: [0, 360] });
   if (fill.type !== 'linear' && fill.type !== 'radial') return false;
   if (!Array.isArray(fill.stops) || fill.stops.length < 2 || fill.stops.length > 128 ||
       !fill.stops.every(stop => record(stop) && color(stop.color) && values(stop, { position: [0, 1] }))) return false;

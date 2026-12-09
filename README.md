@@ -31,3 +31,5 @@ npm run verify:release
 ```
 
 Set `PFP_PORTRAITS` to an authorized corpus to measure the model across more portraits. The default public fixture covers integration. The release checklist tracks the broader model evaluation and real-device coverage. Ordinary `npm run test:e2e` uses Playwright’s bundled browsers, while the release command also runs the installed Chrome and Edge channels.
+
+With a trusted offline copy of the pinned model, run `npm run models:download -- fp32 /path/to/model.onnx` to install it without network access. Use `quantized` for the optional benchmark artifact. The installer checks the SHA-256 before replacing any existing model, and subsequent runs can reuse the verified local file.

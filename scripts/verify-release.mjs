@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { access, readdir } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { modelDigest } from './model-artifact.mjs';
 import manifest from '../src/matting/model.json' with { type: 'json' };
 
 const npm = process.env.npm_execpath;
@@ -8,9 +9,11 @@ if (!npm) throw new Error('Run this script with npm run verify:release.');
 
 const model = process.env.VITE_PFP_MODEL === 'quantized' ? manifest.quantized : manifest;
 const corpus = resolve(process.env.PFP_PORTRAITS || 'tests/fixtures/downloaded');
-await access(new URL(`../public/models/${model.filename}`, import.meta.url)).catch(() => {
-  throw new Error('Download the selected MODNet artifact before verifying the release.');
+const digest = await modelDigest(new URL(`../public/models/${model.filename}`, import.meta.url)).catch(error => {
+  if (error.code !== 'ENOENT') throw error;
+  throw new Error('Install the selected MODNet artifact before verifying the release.');
 });
+if (digest !== model.sha256) throw new Error('The installed MODNet artifact failed checksum verification.');
 const portraits = await readdir(corpus).catch(() => []);
 if (!portraits.some(name => /\.(jpe?g|png|webp)$/i.test(name))) {
   throw new Error('Run npm run fixtures:download or set PFP_PORTRAITS to an authorized portrait corpus.');

@@ -1,4 +1,4 @@
-import { layer, type PortraitAssets } from './canvas.ts';
+import { drawMatte, layer, type PortraitAssets } from './canvas.ts';
 import { contractAlpha } from './morphology.ts';
 
 export interface Point {
@@ -97,8 +97,7 @@ export function refinedAssets(assets: PortraitAssets, refinement: Refinement, dr
   }
   if (!refinement.feather && !refinement.contraction) return { ...assets, matte: painted };
   const edges = layer(width, height);
-  if (refinement.feather) edges.filter = `blur(${refinement.feather * unit}px)`;
-  edges.drawImage(painted, 0, 0);
+  drawMatte(edges, painted, 0, 0, refinement.feather * unit, '#ffffff');
   if (refinement.contraction) {
     const image = edges.getImageData(0, 0, width, height);
     const radius = Math.max(1, Math.round(refinement.contraction * unit));

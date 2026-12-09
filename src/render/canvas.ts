@@ -1,3 +1,4 @@
+import { blurAlpha } from './morphology.ts';
 import { applyDetail } from './detail.ts';
 import { texturePixels } from './texture.ts';
 import { applyFilm } from './film.ts';
@@ -20,6 +21,33 @@ export function layer(width: number, height: number) {
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Canvas 2D is unavailable.');
   return context;
+}
+
+export function drawMatte(
+  target: CanvasRenderingContext2D, source: HTMLCanvasElement, x: number, y: number, blur: number, color: string,
+) {
+  if (blur <= 0) {
+    target.drawImage(source, x, y);
+    return;
+  }
+  if (typeof target.filter === 'string') {
+    target.save();
+    target.filter = `blur(${blur}px)`;
+    target.drawImage(source, x, y);
+    target.restore();
+    return;
+  }
+  const { width, height } = source;
+  const softened = layer(width, height);
+  softened.drawImage(source, 0, 0);
+  const mask = softened.getImageData(0, 0, width, height);
+  const radius = Math.max(1, Math.round(blur));
+  for (let pass = 0; pass < 3; pass++) blurAlpha(mask.data, width, height, radius);
+  softened.putImageData(mask, 0, 0);
+  softened.globalCompositeOperation = 'source-in';
+  softened.fillStyle = color;
+  softened.fillRect(0, 0, width, height);
+  target.drawImage(softened.canvas, x, y);
 }
 
 function shapePath(shape: Design['background'], width: number, height: number) {
@@ -195,8 +223,7 @@ export function render(design: Design, assets: PortraitAssets, size: number, tar
     tintLayer.fillStyle = effect.color;
     tintLayer.fillRect(0, 0, width, height);
     composite.globalAlpha = effect.opacity;
-    composite.filter = effect.blur ? `blur(${effect.blur * unit}px)` : 'none';
-    composite.drawImage(tintLayer.canvas, effect.x * unit, effect.y * unit);
+    drawMatte(composite, tintLayer.canvas, effect.x * unit, effect.y * unit, effect.blur * unit, effect.color);
   }
 
   let strokeLayer: CanvasRenderingContext2D | undefined;
@@ -211,10 +238,8 @@ export function render(design: Design, assets: PortraitAssets, size: number, tar
     strokeLayer.fillStyle = outline.color;
     strokeLayer.fillRect(0, 0, width, height);
     composite.globalAlpha = outline.opacity;
-    composite.filter = outline.softness ? `blur(${outline.softness * unit}px)` : 'none';
-    composite.drawImage(strokeLayer.canvas, 0, 0);
+    drawMatte(composite, strokeLayer.canvas, 0, 0, outline.softness * unit, outline.color);
   }
-  composite.filter = 'none';
   composite.globalAlpha = 1;
   composite.drawImage(portrait.canvas, 0, 0);
 

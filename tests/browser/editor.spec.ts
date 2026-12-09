@@ -103,7 +103,10 @@ test('portable project restores editable settings', async ({ page }) => {
 test('installed production shell reloads offline', async ({ page, context }) => {
   test.skip(process.env.PFP_E2E_BUILD !== '1', 'Service worker is registered in the production build.');
   await page.goto('/');
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), {
+    message: 'Wait for the production service worker to control the page',
+    timeout: 15_000,
+  }).toBe(true);
   await context.setOffline(true);
   try {
     await page.reload();

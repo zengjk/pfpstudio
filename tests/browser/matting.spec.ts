@@ -22,7 +22,10 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   const production = process.env.PFP_E2E_BUILD === '1';
-  if (production) await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  if (production) await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), {
+    message: 'Wait for the production service worker to control the page',
+    timeout: 15_000,
+  }).toBe(true);
   const tools = page.getByRole('navigation', { name: 'Editor tools' });
   await tools.getByRole('button', { name: 'Cutout' }).click();
   const report = [];
@@ -31,7 +34,7 @@ test('real MODNet cutout benchmark on authorized portrait fixtures', async ({ pa
     await page.locator('input[data-portrait-photo]').setInputFiles(join(corpus!, name));
     await expect(page.getByRole('status')).toHaveText('Cutout ready', { timeout: 35_000 });
     const elapsedMs = Math.round(performance.now() - start);
-    await page.getByLabel('Preview', { exact: true }).selectOption('matte');
+    await page.getByRole('combobox', { name: 'Preview', exact: true }).selectOption('matte');
     const preview = page.locator('canvas[aria-label="Portrait preview"]');
     const counts = await preview.evaluate((canvas: HTMLCanvasElement) => {
       const { width, height } = canvas;

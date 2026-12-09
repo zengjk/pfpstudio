@@ -1,5 +1,5 @@
-import { defaultShadow, type Design } from './document.ts';
-import { adjustColor, clipCoverage, mapDuotone, renderDimensions } from './pixels.ts';
+import { defaultShadow, isCustomPath, type Design } from './document.ts';
+import { adjustColor, clipCoverage, clippingPlane, mapDuotone, renderDimensions } from './pixels.ts';
 import { paintOutline, silhouetteDistances } from './distance.ts';
 
 export interface PortraitAssets {
@@ -41,8 +41,7 @@ function shapePath(shape: Design['background'], width: number, height: number) {
       break;
     case 'rectangle': local.rect(-w / 2, -h / 2, w, h); break;
     case 'path': {
-      if (!shape.path || shape.path.length > 4096 ||
-          !/^[MLCQZHVSmlcqzhvs0-9.,+\-\s]+$/.test(shape.path)) {
+      if (!isCustomPath(shape.path)) {
         throw new Error('Unsupported custom path.');
       }
       local.addPath(new Path2D(shape.path), new DOMMatrix().translate(-w / 2, -h / 2).scale(w, h));
@@ -184,15 +183,19 @@ export function render(design: Design, assets: PortraitAssets, size: number, tar
   if (subject.clip !== 'free') {
     const mask = layer(width, height);
     mask.fill(path);
-    const pixels = mask.getImageData(0, 0, width, height);
-    for (let y = 0; y < height; y++) {
-      const top = Math.max(0, Math.min(1, subject.boundary * height - y));
-      for (let x = 0; x < width; x++) {
-        const alpha = (y * width + x) * 4 + 3;
-        pixels.data[alpha] = 255 * clipCoverage(subject.clip, pixels.data[alpha] / 255, top);
+    if (subject.clip !== 'full') {
+      const pixels = mask.getImageData(0, 0, width, height);
+      const plane = clippingPlane(subject.clip, subject.boundary, subject.clipAngle ?? 45, width, height);
+      for (let y = 0; y < height; y++) {
+        const row = plane.offset - plane.ny * (y + .5);
+        for (let x = 0; x < width; x++) {
+          const coverage = Math.max(0, Math.min(1, row - plane.nx * (x + .5)));
+          const alpha = (y * width + x) * 4 + 3;
+          pixels.data[alpha] = 255 * clipCoverage(subject.clip, pixels.data[alpha] / 255, coverage);
+        }
       }
+      mask.putImageData(pixels, 0, 0);
     }
-    mask.putImageData(pixels, 0, 0);
     composite.globalCompositeOperation = 'destination-in';
     composite.drawImage(mask.canvas, 0, 0);
   }

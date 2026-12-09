@@ -2,7 +2,7 @@
 
 - [ ] Verify Sunset Pop in a browser with an expected rendered image and numerical assertions around the artificial clip and outer silhouette.
 - [ ] Verify real local MODNet inference, compare with a lightweight alternative, and benchmark a representative portrait set.
-- [ ] Verify brush refinement and the twelve user-photo templates in-browser. Verify drag, pinch and rotation, fill and color controls, and shadow interaction with the clipping boundary.
+- [ ] Verify brush refinement and the twelve user-photo templates in-browser. Verify drag, pinch and rotation, fill and color controls, custom paths, side and angled clipping, and shadow interaction with the clipping boundary.
 - [ ] Verify IndexedDB autosave and grouped history in-browser. Verify offline reload, cached model inference and portable project round trips.
 - [ ] Verify import, editing, reload, export and network privacy across desktop browsers and the mobile viewport.
 - [ ] Run install, typecheck, browser tests and build. Exercise the static production build.
@@ -20,7 +20,7 @@ The Playwright workflow is configured for Chromium, Firefox, WebKit, and an emul
 
 ## P1 coverage
 
-Portable ZIP projects and the offline shell are implemented and awaiting browser verification. Automatic face positioning, group subject selection, HEIC, camera capture, snapping, image/pattern/texture fills, additional clipping directions, glow and silhouette variants, detail and film effects, palette generation beyond reversing gradient stops, batch export remain open.
+Portable ZIP projects and the offline shell are implemented and awaiting browser verification. Automatic face positioning, group subject selection, HEIC, camera capture, snapping, image/pattern/texture fills, glow and silhouette variants, detail and film effects, palette generation beyond reversing gradient stops, batch export remain open.
 
 ## Renderer measurements
 

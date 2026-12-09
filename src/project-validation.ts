@@ -1,4 +1,4 @@
-import { neutralColor, type Design } from './render/document.ts';
+import { clipModes, isCustomPath, neutralColor, type Design } from './render/document.ts';
 import type { Refinement } from './render/refinement.ts';
 
 type Dict = Record<string, unknown>;
@@ -30,7 +30,8 @@ export function validDesign(value: unknown): value is Design {
   if (!record(subject) || !record(background) ||
       !values(subject, { x: [-16, 16], y: [-16, 16], scale: [.1, 4], rotation: [-180, 180], boundary: [0, 1] }) ||
       typeof subject.flipX !== 'boolean' || typeof subject.flipY !== 'boolean' ||
-      !['free', 'full', 'top', 'bottom'].some(mode => mode === subject.clip)) return false;
+      !clipModes.some(mode => mode === subject.clip) ||
+      (subject.clipAngle !== undefined && !values(subject, { clipAngle: [0, 360] }))) return false;
   const { duotone, outline, shadow } = subject;
   if (!record(duotone) || !rgb(duotone.dark) || !rgb(duotone.light) || !values(duotone, { strength: [0, 1] }) ||
       !record(outline) || !color(outline.color) || !values(outline, { width: [0, .06], opacity: [0, 1], softness: [0, .033] })) return false;
@@ -41,8 +42,7 @@ export function validDesign(value: unknown): value is Design {
         exposure: [-2, 2], sepia: [0, 1], grayscale: [0, 1] }))) return false;
   if (!values(background, { x: [-.5, 1.5], y: [-.5, 1.5], width: [.05, 2], height: [.05, 2], rotation: [-180, 180] }) ||
       !['circle', 'ellipse', 'rectangle', 'rounded', 'arch', 'canvas', 'path'].some(shape => shape === background.shape)) return false;
-  if (background.shape === 'path' && (typeof background.path !== 'string' ||
-      background.path.length > 4096 || !/^[MLCQZHVSmlcqzhvs0-9.,+\-\s]+$/.test(background.path))) return false;
+  if (background.shape === 'path' && !isCustomPath(background.path)) return false;
   const { fill } = background;
   if (!record(fill)) return false;
   if (fill.type === 'transparent') return true;

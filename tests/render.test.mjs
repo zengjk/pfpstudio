@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adjustColor, clipCoverage, mapDuotone, renderDimensions } from '../src/render/pixels.ts';
+import { adjustColor, clipCoverage, clippingPlane, mapDuotone, renderDimensions } from '../src/render/pixels.ts';
 
 test('the longer edge matches the export size', () => {
   assert.deepEqual(renderDimensions(2048, 2), { width: 2048, height: 1024 });
@@ -34,4 +34,19 @@ test('grayscale preserves coverage and neutral controls preserve RGB', () => {
   assert.deepEqual([...pixel], [255, 0, 0, 128]);
   adjustColor(pixel, { ...neutral, grayscale: 1 });
   assert.deepEqual([...pixel], [54, 54, 54, 128]);
+});
+
+test('side and angled pop-outs use the same coverage union on non-square canvases', () => {
+  const coverage = (mode, angle, x, y) => {
+    const plane = clippingPlane(mode, .5, angle, 200, 100);
+    const distance = plane.offset - plane.nx * x - plane.ny * y;
+    return clipCoverage(mode, .2, Math.max(0, Math.min(1, distance)));
+  };
+  assert.equal(coverage('left', 0, 50, 95), 1);
+  assert.equal(coverage('left', 0, 150, 5), .2);
+  assert.equal(coverage('right', 0, 150, 95), 1);
+  assert.equal(coverage('right', 0, 50, 5), .2);
+  assert.equal(coverage('angle', 90, 15, 25), 1);
+  assert.equal(coverage('angle', 90, 15, 75), .2);
+  assert(Math.abs(coverage('angle', 45, 100, 50) - .5) < 1e-10);
 });

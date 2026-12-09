@@ -1,5 +1,13 @@
 export type RGB = readonly [number, number, number];
-export type ClipMode = 'free' | 'full' | 'top' | 'bottom';
+export const clipModes = ['free', 'full', 'top', 'bottom', 'left', 'right', 'angle'] as const;
+export type ClipMode = typeof clipModes[number];
+
+export const defaultPath = 'M .5 0 L 1 .4 L .82 1 L .18 1 L 0 .4 Z';
+
+export function isCustomPath(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 4096 && /^\s*[Mm]/.test(value) &&
+    /^[MLCQZHVSmlcqzhvs0-9.,+\-\s]+$/.test(value);
+}
 export type Shape = 'circle' | 'ellipse' | 'rectangle' | 'rounded' | 'arch' | 'canvas' | 'path';
 
 export const neutralColor = {
@@ -37,6 +45,7 @@ export interface Design {
     flipY: boolean;
     clip: ClipMode;
     boundary: number;
+    clipAngle?: number;
     duotone: { dark: RGB; light: RGB; strength: number };
     color?: ColorAdjustments;
     shadow?: typeof defaultShadow;

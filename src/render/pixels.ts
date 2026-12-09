@@ -11,9 +11,24 @@ export function clipCoverage(mode: ClipMode, shape: number, top: number) {
   switch (mode) {
     case 'free': return 1;
     case 'full': return shape;
-    case 'top': return Math.max(shape, top);
-    case 'bottom': return Math.max(shape, 1 - top);
+    case 'top':
+    case 'left':
+    case 'angle': return Math.max(shape, top);
+    case 'bottom':
+    case 'right': return Math.max(shape, 1 - top);
   }
+}
+
+export function clippingPlane(mode: ClipMode, boundary: number, degrees: number, width: number, height: number) {
+  const angle = degrees * Math.PI / 180;
+  const nx = mode === 'angle' ? Math.cos(angle) : mode === 'left' || mode === 'right' ? 1 : 0;
+  const ny = mode === 'angle' ? Math.sin(angle) : mode === 'top' || mode === 'bottom' ? 1 : 0;
+  const extent = Math.abs(nx) * width + Math.abs(ny) * height;
+  return {
+    nx,
+    ny,
+    offset: nx * width / 2 + ny * height / 2 + (boundary - .5) * extent + .5,
+  };
 }
 
 export function mapDuotone(data: Uint8ClampedArray, dark: RGB, light: RGB, strength: number) {

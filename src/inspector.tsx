@@ -1,4 +1,5 @@
-import { defaultShadow, neutralColor, type Design, type RGB } from './render/document.ts';
+import { useState } from 'react';
+import { defaultPath, defaultShadow, isCustomPath, neutralColor, type Design, type RGB } from './render/document.ts';
 
 export function Range({ label, value, min, max, step = .01, onChange }: {
   label: string; value: number; min: number; max: number; step?: number; onChange: (value: number) => void;
@@ -59,9 +60,14 @@ export function ShapePanel({ design, change }: { design: Design; change: (edit: 
   const update = (patch: Partial<Background>) => change(value => ({ ...value, background: { ...value.background, ...patch } }));
   const gradient = fill.type === 'linear' || fill.type === 'radial' ? fill : null;
   return <>
-    <label>Shape <select value={background.shape} onChange={event => update({ shape: event.target.value as Background['shape'] })}>
-      {['circle', 'ellipse', 'rectangle', 'rounded', 'arch', 'canvas'].map(shape => <option key={shape}>{shape}</option>)}
+    <label>Shape <select value={background.shape} onChange={event => {
+      const shape = event.target.value as Background['shape'];
+      update(shape === 'path' ? { shape, path: background.path ?? defaultPath } : { shape });
+    }}>
+      {['circle', 'ellipse', 'rectangle', 'rounded', 'arch', 'canvas', 'path'].map(shape => <option key={shape}>{shape}</option>)}
     </select></label>
+    {background.shape === 'path' && <CustomPath key={background.path}
+      initial={background.path ?? defaultPath} apply={path => update({ path })} />}
     <Range label="Shape X" value={background.x} min={-.5} max={1.5} onChange={x => update({ x })} />
     <Range label="Shape Y" value={background.y} min={-.5} max={1.5} onChange={y => update({ y })} />
     <Range label="Shape width" value={background.width} min={.05} max={2} onChange={width => update({ width })} />
@@ -111,4 +117,17 @@ export function ShapePanel({ design, change }: { design: Design; change: (edit: 
     }} /> Transparent canvas</label>
     {canvasFill && <Color label="Canvas color" value={canvasFill} change={canvasFill => change(value => ({ ...value, canvasFill }))} />}
   </>;
+}
+
+function CustomPath({ initial, apply }: { initial: string; apply: (path: string) => void }) {
+  const [draft, setDraft] = useState(initial);
+  return <form onSubmit={event => {
+    event.preventDefault();
+    if (isCustomPath(draft)) apply(draft);
+  }}>
+    <label>Path data (coordinates from 0 to 1)
+      <textarea maxLength={4096} value={draft} onChange={event => setDraft(event.target.value)} />
+    </label>
+    <button disabled={!isCustomPath(draft) || draft === initial}>Apply path</button>
+  </form>;
 }

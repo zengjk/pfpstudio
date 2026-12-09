@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { defaultPath } from '../src/render/document.ts';
 import { validDesign, validRefinement } from '../src/project-validation.ts';
 import { templates } from '../src/templates.ts';
 
@@ -14,4 +15,15 @@ test('invalid canvas settings and unbounded brush coordinates are rejected', () 
     feather: 0, contraction: 0,
     strokes: [{ radius: .02, mode: 'erase', softness: .5, points: [{ x: Infinity, y: .5 }] }],
   }), false);
+});
+
+test('accepts a reusable custom path and validates the clipping angle', () => {
+  const design = {
+    ...templates[0],
+    background: { ...templates[0].background, shape: 'path', path: defaultPath },
+    subject: { ...templates[0].subject, clip: 'angle', clipAngle: 43 },
+  };
+  assert(validDesign(design));
+  assert(!validDesign({ ...design, background: { ...design.background, path: '<svg />' } }));
+  assert(!validDesign({ ...design, subject: { ...design.subject, clipAngle: -10 } }));
 });

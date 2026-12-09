@@ -457,6 +457,7 @@ function App() {
           {status === 'loading' && <button onClick={() => { generation.current?.abort(); setStatus('manual'); }}>Cancel</button>}
           <label>Clipping <select value={design.subject.clip} onChange={event => subject({ clip: event.target.value as Design['subject']['clip'] })}>
             <option value="free">Free</option><option value="full">Full shape</option><option value="top">Top pop-out</option><option value="bottom">Bottom pop-out</option>
+            <option value="left">Left pop-out</option><option value="right">Right pop-out</option><option value="angle">Angled pop-out</option>
           </select></label>
           <div className="brush-tools">
             {(['erase', 'restore'] as const).map(mode => <button key={mode} aria-pressed={brush === mode} onClick={() => {
@@ -468,6 +469,8 @@ function App() {
           <Range label="Brush softness" value={brushSoftness} min={0} max={1} onChange={setBrushSoftness} />
           <Range label="Feather" value={refinement.feather} min={0} max={.025} step={.001} onChange={feather => refine({ feather })} />
           <Range label="Edge contraction" value={refinement.contraction} min={0} max={.02} step={.001} onChange={contraction => refine({ contraction })} />
+          {design.subject.clip === 'angle' && <Range label="Clipping angle" value={design.subject.clipAngle ?? 45} min={0} max={360} step={1}
+            onChange={clipAngle => subject({ clipAngle })} />}
           <Range label="Pop-out boundary" value={design.subject.boundary} min={0} max={1} onChange={boundary => subject({ boundary })} />
         </>}
         {tool === 'Shape' && <ShapePanel design={design} change={setDesign} />}

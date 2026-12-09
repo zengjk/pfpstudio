@@ -213,3 +213,37 @@ test('scrolling the inspector keeps the canvas and tools in view on a phone', as
   const toolbar = (await nav.boundingBox())!;
   expect(toolbar.y + toolbar.height).toBeLessThanOrEqual((page.viewportSize()?.height ?? 0) + 1);
 });
+
+test('Sunset Pop matches the illustrated reference within antialiasing tolerance', async ({ page }, info) => {
+  const svg = await readFile(new URL('../fixtures/sunset-pop-reference.svg', import.meta.url));
+  await page.goto('/');
+  const canvas = page.locator('canvas[aria-label="Portrait preview"]');
+  await expect(canvas).toHaveAttribute('width', '512');
+  const difference = await canvas.evaluate(async (actual: HTMLCanvasElement, fixture) => {
+    const reference = new Image();
+    reference.src = 'data:image/svg+xml;base64,' + fixture;
+    await reference.decode();
+    const expected = document.createElement('canvas');
+    expected.width = actual.width;
+    expected.height = actual.height;
+    const context = expected.getContext('2d')!;
+    context.drawImage(reference, 0, 0, expected.width, expected.height);
+    const wanted = context.getImageData(0, 0, expected.width, expected.height).data;
+    const received = actual.getContext('2d')!.getImageData(0, 0, actual.width, actual.height).data;
+    let difference = 0;
+    let outliers = 0;
+    for (let i = 0; i < wanted.length; i += 4) {
+      const dr = Math.abs(wanted[i] - received[i]);
+      const dg = Math.abs(wanted[i + 1] - received[i + 1]);
+      const db = Math.abs(wanted[i + 2] - received[i + 2]);
+      difference += dr + dg + db;
+      if (Math.max(dr, dg, db) > 24) outliers++;
+    }
+    return { meanAbsoluteChannelError: difference / (wanted.length * .75), outlierFraction: outliers / (wanted.length / 4) };
+  }, svg.toString('base64'));
+  await info.attach('sunset-pop-reference-difference.json', {
+    body: JSON.stringify(difference), contentType: 'application/json',
+  });
+  expect(difference.meanAbsoluteChannelError).toBeLessThan(3);
+  expect(difference.outlierFraction).toBeLessThan(.025);
+});

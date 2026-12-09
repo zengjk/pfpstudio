@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" width="512" height="512">
+  <defs>
+    <linearGradient id="sunset" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffb54e"/>
+      <stop offset="1" stop-color="#df93b8"/>
+    </linearGradient>
+    <path id="silhouette"
+      d="M.07 1Q.075 .75 .34 .64L.40 .59V.54Q.31 .47 .31 .31Q.30 .074 .50 .075Q.70 .07 .69 .31Q.70 .47 .60 .54V.59L.66 .64Q.925 .75 .93 1Z"/>
+    <clipPath id="portrait"><use href="#silhouette"/></clipPath>
+    <clipPath id="popout">
+      <rect width="1" height=".54"/>
+      <circle cx=".5" cy=".54" r=".39"/>
+    </clipPath>
+  </defs>
+
+  <rect width="1" height="1" fill="#fff"/>
+  <circle cx=".5" cy=".54" r=".39" fill="url(#sunset)"/>
+  <g clip-path="url(#popout)">
+    <use href="#silhouette" fill="#9394a6" stroke="#fff" stroke-width=".036" stroke-linejoin="round"/>
+    <g clip-path="url(#portrait)">
+      <path fill="#c1c3d3" d="M.40 .60V.50H.60V.60L.50 .72Z"/>
+      <path fill="#c9cbdb" d="M.34 .29Q.34 .12 .50 .12Q.66 .12 .66 .29V.39Q.64 .56 .50 .57Q.36 .55 .34 .39Z"/>
+      <path fill="#424258" d="M.31 .42Q.28 .08 .49 .07Q.72 .06 .69 .40L.62 .25L.57 .33L.46 .21L.37 .40Z"/>
+      <path fill="#cbcddd" d="M.39 .59L.50 .68L.61 .59L.65 .64L.55 .76L.50 .71L.45 .76L.35 .64Z"/>
+      <path fill="none" stroke="#636378" stroke-width=".009" stroke-linecap="round"
+        d="M.398 .38h.038M.563 .38h.038M.466 .48q.034 .021 .068 0"/>
+    </g>
+  </g>
+</svg>

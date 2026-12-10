@@ -4,7 +4,7 @@ import { blurSampleSize, photoFillLayout } from './photo-fill.ts';
 import { texturePixels } from './texture.ts';
 import { applyFilm } from './film.ts';
 import { defaultGlow, defaultOffset, defaultOuterOutline, defaultShadow, isCustomPath, type Design } from './document.ts';
-import { adjustColor, clipCoverage, clipMaskKey, clippingPlane, mapDuotone, renderDimensions, tintAlpha } from './pixels.ts';
+import { adjustColor, applyPhotoFilter, clipCoverage, clipMaskKey, clippingPlane, mapDuotone, renderDimensions, tintAlpha } from './pixels.ts';
 import { paintOutline, silhouetteDistances } from './distance.ts';
 
 export interface BackgroundPhoto {
@@ -230,9 +230,9 @@ function renderPortrait(assets: PortraitAssets, subject: Design['subject'], widt
     cache = { assets, geometry, pixels, portrait };
     if (target) portraits.set(target, cache);
   }
-  const color = JSON.stringify([subject.color, subject.duotone, subject.film, subject.detail]);
+  const color = JSON.stringify([subject.color, subject.duotone, subject.film, subject.detail, subject.filter]);
   if (cache.color !== color) {
-    if (subject.color || subject.duotone.strength || subject.film || subject.detail) {
+    if (subject.color || subject.duotone.strength || subject.film || subject.detail || subject.filter) {
       const image = cache.portrait.createImageData(width, height);
       image.data.set(cache.pixels.data);
       if (subject.detail) applyDetail(image.data, width, height, subject.detail);
@@ -240,6 +240,7 @@ function renderPortrait(assets: PortraitAssets, subject: Design['subject'], widt
       if (subject.duotone.strength) {
         mapDuotone(image.data, subject.duotone.dark, subject.duotone.light, subject.duotone.strength);
       }
+      if (subject.filter) applyPhotoFilter(image.data, subject.filter);
       if (subject.film) applyFilm(image.data, width, height, subject.film);
       cache.portrait.putImageData(image, 0, 0);
     } else if (cache.color) {
@@ -273,14 +274,21 @@ export function render(design: Design, assets: PortraitAssets, size: number, tar
     const layout = photoFillLayout(design.background, width, height, image.width, image.height);
     ctx.save();
     ctx.clip(path);
-    ctx.translate(layout.centerX, layout.centerY);
-    ctx.rotate(layout.rotation);
+    const photoLayer = fill.filter ? layer(width, height) : ctx;
+    photoLayer.translate(layout.centerX, layout.centerY);
+    photoLayer.rotate(layout.rotation);
     let photo: CanvasImageSource = image;
     if (layout.blur) {
-      if (typeof ctx.filter === 'string') ctx.filter = `blur(${layout.blur}px)`;
+      if (typeof photoLayer.filter === 'string') photoLayer.filter = `blur(${layout.blur}px)`;
       else photo = samplePhoto(image, layout.width, layout.height, layout.blur);
     }
-    ctx.drawImage(photo, layout.x, layout.y, layout.width, layout.height);
+    photoLayer.drawImage(photo, layout.x, layout.y, layout.width, layout.height);
+    if (fill.filter) {
+      const pixels = photoLayer.getImageData(0, 0, width, height);
+      applyPhotoFilter(pixels.data, fill.filter);
+      photoLayer.putImageData(pixels, 0, 0);
+      ctx.drawImage(photoLayer.canvas, 0, 0);
+    }
     ctx.restore();
   }
 

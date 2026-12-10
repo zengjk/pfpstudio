@@ -1,7 +1,7 @@
 import { sunsetPop } from '../src/render/document.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adjustColor, clipCoverage, clipMaskKey, clippingPlane, mapDuotone, renderDimensions, tintAlpha } from '../src/render/pixels.ts';
+import { adjustColor, applyPhotoFilter, clipCoverage, clipMaskKey, clippingPlane, mapDuotone, renderDimensions, tintAlpha } from '../src/render/pixels.ts';
 
 test('the longer edge matches the export size', () => {
   assert.deepEqual(renderDimensions(2048, 2), { width: 2048, height: 1024 });
@@ -71,4 +71,13 @@ test('silhouette tint leaves every alpha value unchanged', () => {
   const pixels = new Uint8ClampedArray([255, 255, 255, 0, 0, 0, 0, 123, 0, 200, 0, 255]);
   tintAlpha(pixels, '#816a17');
   assert.deepEqual([...pixels], [129, 106, 23, 0, 129, 106, 23, 123, 129, 106, 23, 255]);
+});
+
+test('black and white filter removes chroma and preserves alpha', () => {
+  const pixels = new Uint8ClampedArray([200, 60, 100, 128, 0, 0, 0, 0]);
+  applyPhotoFilter(pixels, 'Black & White');
+  assert.equal(pixels[0], pixels[1]);
+  assert.equal(pixels[1], pixels[2]);
+  assert.equal(pixels[3], 128);
+  assert.equal(pixels[7], 0);
 });

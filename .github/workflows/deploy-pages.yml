@@ -1,0 +1,53 @@
+name: Deploy PFP Studio
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pfp-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v8
+        with:
+          node-version: '22.22.0'
+      - name: Build the app with its models
+        run: |
+          npm ci --no-audit --no-fund
+          npm run models:download
+          npm run models:download -- face
+          mkdir -p public/licenses
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/ZHKKKe/MODNet/28165a451e4610c9d77cfdf925a94610bb2810fb/LICENSE -o public/licenses/MODNet.txt
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/LICENSE -o public/licenses/YuNet.txt
+          find node_modules -type f \( -iname 'LICENSE' -o -iname 'LICENSE.*' -o -iname 'NOTICE' -o -iname 'NOTICE.*' \) -exec sh -c 'for f do printf "\n\n--- %s ---\n" "$f"; cat "$f"; done' sh {} + > public/licenses/dependencies.txt
+          npm run build
+          test -s dist/models/modnet.onnx
+          test -s dist/models/yunet.onnx
+          test -s dist/sw.js
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

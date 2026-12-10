@@ -15,6 +15,8 @@ const contentPolicy = [
 export default defineConfig({
   base: './',
   worker: { format: 'es' },
+  // The lazy matting worker must not trigger a dependency-optimization reload during import.
+  optimizeDeps: { include: ['onnxruntime-web/wasm'] },
   plugins: [{
     name: 'pfp-production-content-policy',
     apply: 'build',

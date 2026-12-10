@@ -1,0 +1,130 @@
+name: PFP Studio verification
+
+'on':
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pfp-verification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Typecheck, unit, and integration tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.22.0'
+          package-manager-cache: false
+      - name: Install locked dependencies and verified fixtures
+        run: |
+          npm ci --no-audit --no-fund
+          npm run models:download
+          npm run models:download -- face
+          npm run fixtures:download
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:integration
+
+  browser:
+    name: "${{ matrix.browser.project }} / ${{ matrix.mode.name }}"
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        browser:
+          - { project: chromium, engine: chromium }
+          - { project: mobile-chromium, engine: chromium }
+          - { project: firefox, engine: firefox }
+          - { project: webkit, engine: webkit }
+          - { project: mobile-webkit, engine: webkit }
+        mode:
+          - { name: development, production: '0' }
+          - { name: production, production: '1' }
+
+    env:
+      CI: 'true'
+      PFP_E2E_BUILD: ${{ matrix.mode.production }}
+      PFP_PORTRAITS: ${{ github.workspace }}/tests/fixtures/downloaded
+      PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-results.json
+      PFP_PROJECT: ${{ matrix.browser.project }}
+      BROWSER_ENGINE: ${{ matrix.browser.engine }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.22.0'
+          package-manager-cache: false
+      - name: Install locked dependencies and the pinned browser
+        run: |
+          npm ci --no-audit --no-fund
+          ./node_modules/.bin/playwright install --with-deps "$BROWSER_ENGINE"
+      - name: Install and require the hash-verified public inputs
+        run: |
+          npm run models:download
+          npm run models:download -- face
+          npm run fixtures:download
+          test -s "$PFP_PORTRAITS/astronaut.png"
+          test -s public/models/modnet.onnx
+          test -s public/models/yunet.onnx
+      - name: Run browser suite
+        run: npm run test:e2e -- --project="$PFP_PROJECT" --workers=1 --reporter=list,json
+      - name: Require actual inference coverage, not a skipped test
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+
+          const report = JSON.parse(readFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_FILE, 'utf8'));
+          const specs = [];
+          function visit(suite) {
+            specs.push(...(suite.specs ?? []));
+            for (const child of suite.suites ?? []) visit(child);
+          }
+          visit(report);
+
+          for (const prefix of ['real MODNet cutout benchmark', 'real YuNet frames the detected face']) {
+            const matches = specs.filter(spec => spec.title.startsWith(prefix));
+            const results = matches.flatMap(spec =>
+              spec.tests.filter(test => test.projectName === process.env.PFP_PROJECT).flatMap(test => test.results));
+            if (matches.length !== 1 || !results.some(result => result.status === 'passed')) {
+              throw new Error(`Missing executed pass for ${prefix} in ${process.env.PFP_PROJECT}`);
+            }
+            console.log(`Verified ${prefix} in ${process.env.PFP_PROJECT}`);
+          }
+          NODE
+      - name: Save browser test results
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-${{ matrix.browser.project }}-${{ matrix.mode.name }}
+          path: playwright-results.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  gate:
+    name: PFP Studio verification gate
+    if: ${{ always() }}
+    needs: [app, browser]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    env:
+      APP_RESULT: ${{ needs.app.result }}
+      BROWSER_RESULT: ${{ needs.browser.result }}
+    steps:
+      - name: Require all checks
+        run: |
+          printf 'App: %s\nBrowser matrix: %s\n' "$APP_RESULT" "$BROWSER_RESULT"
+          test "$APP_RESULT" = success && test "$BROWSER_RESULT" = success

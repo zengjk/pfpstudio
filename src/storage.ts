@@ -16,6 +16,32 @@ export interface SavedProject {
 
 const storeName = 'projects';
 const key = 'active';
+type AssetKey = 'original' | 'matte' | 'background';
+interface StoredBytes { bytes: ArrayBuffer; type: string }
+type StoredProject = Omit<SavedProject, AssetKey> & Partial<Record<AssetKey, Blob | StoredBytes>>;
+const portableAssets = new WeakMap<Blob, Promise<StoredBytes>>();
+let preferPortableAssets = false;
+
+function storedBlob(value: unknown): Blob | undefined {
+  if (value === undefined || value instanceof Blob) return value;
+  if (value && typeof value === 'object' && 'bytes' in value && value.bytes instanceof ArrayBuffer &&
+      'type' in value && typeof value.type === 'string') {
+    return new Blob([value.bytes], { type: value.type });
+  }
+  throw new Error('Invalid or unsupported saved project.');
+}
+
+function storedBytes(blob: Blob | undefined): Promise<StoredBytes | undefined> {
+  if (!blob) return Promise.resolve(undefined);
+  const existing = portableAssets.get(blob);
+  if (existing) return existing;
+  const encoded = blob.arrayBuffer().then(bytes => ({ bytes, type: blob.type })).catch((error: unknown) => {
+    portableAssets.delete(blob);
+    throw error;
+  });
+  portableAssets.set(blob, encoded);
+  return encoded;
+}
 
 function openDatabase() {
   return new Promise<IDBDatabase>((resolve, reject) => {
@@ -45,14 +71,21 @@ export async function readProject(): Promise<SavedProject | undefined> {
     return await new Promise((resolve, reject) => {
       const request = db.transaction(storeName).objectStore(storeName).get(key);
       request.onsuccess = () => {
-        const value: SavedProject | undefined = request.result;
-        if (value !== undefined && (!value || value.version !== 1 || !validDesign(value.design) ||
-            !validRefinement(value.refinement) || (value.original !== undefined && !(value.original instanceof Blob)) ||
-            (value.matte !== undefined && !(value.matte instanceof Blob)) ||
-            (value.background !== undefined && !(value.background instanceof Blob)))) {
-          reject(new Error('Invalid or unsupported saved project.'));
-        } else {
-          resolve(value);
+        const value: StoredProject | undefined = request.result;
+        try {
+          if (value === undefined) {
+            resolve(undefined);
+            return;
+          }
+          if (!value || value.version !== 1 || !validDesign(value.design) || !validRefinement(value.refinement)) {
+            throw new Error('Invalid or unsupported saved project.');
+          }
+          resolve({
+            ...value, original: storedBlob(value.original), matte: storedBlob(value.matte),
+            background: storedBlob(value.background),
+          });
+        } catch (error) {
+          reject(error);
         }
       };
       request.onerror = () => reject(request.error);
@@ -62,7 +95,8 @@ export async function readProject(): Promise<SavedProject | undefined> {
   }
 }
 
-export async function writeProject(project: SavedProject, signal: AbortSignal) {
+async function writeRecord(project: StoredProject, signal: AbortSignal) {
+  signal.throwIfAborted();
   const db = await openDatabase();
   try {
     signal.throwIfAborted();
@@ -75,6 +109,26 @@ export async function writeProject(project: SavedProject, signal: AbortSignal) {
   } finally {
     db.close();
   }
+}
+
+export async function writeProject(project: SavedProject, signal: AbortSignal) {
+  const hasAssets = !!(project.original || project.matte || project.background);
+  if (!hasAssets) return writeRecord(project, signal);
+  if (!preferPortableAssets) {
+    try {
+      await writeRecord(project, signal);
+      return;
+    } catch (error) {
+      // Private WebKit can reject Blob/File values while still supporting ordinary IndexedDB records.
+      if (!(error instanceof DOMException) || error.name !== 'UnknownError') throw error;
+      signal.throwIfAborted();
+    }
+  }
+  const [original, matte, background] = await Promise.all([
+    storedBytes(project.original), storedBytes(project.matte), storedBytes(project.background),
+  ]);
+  await writeRecord({ ...project, original, matte, background }, signal);
+  preferPortableAssets = true;
 }
 
 const encodedMasks = new WeakMap<HTMLCanvasElement, Promise<Blob>>();

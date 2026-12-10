@@ -9,20 +9,25 @@ import { primaryFace } from './face.ts';
 import { inferMatte } from './inference.ts';
 
 const sessions = new Map<string, Promise<InferenceSession>>();
+export type MattingStage = 'model' | 'engine' | 'cutout';
 
-function initialize(modelUrl: string, sha256: string, label: string) {
+function initialize(modelUrl: string, sha256: string, label: string, progress?: (stage: MattingStage) => void) {
   const existing = sessions.get(modelUrl);
   if (existing) return existing;
   const loading = (async () => {
     env.wasm.numThreads = 1;
     env.wasm.wasmPaths = { wasm: wasmBinary, mjs: wasmModule };
+    progress?.('model');
     const response = await fetch(modelUrl, { mode: 'same-origin' });
-    if (!response.ok) throw new Error(`${label} model unavailable. Check the local model installation and retry.`);
+    if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
+      throw new Error(`${label} model couldn't load. Check your connection and retry.`);
+    }
     const bytes = await response.arrayBuffer();
     const subtle = globalThis.crypto?.subtle;
     if (subtle && !await modelMatchesHash(bytes, sha256, subtle)) {
       throw new Error(`${label} integrity check failed. Reinstall the model and reload.`);
     }
+    progress?.('engine');
     return InferenceSession.create(bytes, { executionProviders: ['wasm'] });
   })().catch((error: unknown) => {
     sessions.delete(modelUrl);
@@ -32,8 +37,9 @@ function initialize(modelUrl: string, sha256: string, label: string) {
   return loading;
 }
 
-export async function runMatting(modelUrl: string, size: number, rgb: Float32Array) {
-  const model = await initialize(modelUrl, selectedModel.sha256, 'MODNet');
+export async function runMatting(modelUrl: string, size: number, rgb: Float32Array, progress: (stage: MattingStage) => void) {
+  const model = await initialize(modelUrl, selectedModel.sha256, 'MODNet', progress);
+  progress('cutout');
   return inferMatte(model, new Tensor('float32', rgb, [1, 3, size, size]));
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defaultPath } from '../src/render/document.ts';
+import { defaultPath, defaultPhotoFill, photoFilters } from '../src/render/document.ts';
 import { validDesign, validRefinement } from '../src/project-validation.ts';
 import { templates } from '../src/templates.ts';
 
@@ -43,4 +43,19 @@ test('pattern fills round-trip with normalized spacing and reject invalid spacin
   const invalid = structuredClone(riso);
   invalid.background.fill.spacing = 0;
   assert(!validDesign(invalid));
+});
+
+test('photo filters are independently restored on both layers', () => {
+  for (const filter of Object.keys(photoFilters)) {
+    const design = {
+      ...templates[0],
+      subject: { ...templates[0].subject, filter },
+      background: { ...templates[0].background, fill: { ...defaultPhotoFill, filter } },
+    };
+    assert(validDesign(JSON.parse(JSON.stringify(design))));
+    assert(!validDesign({ ...design, subject: { ...design.subject, filter: 'unknown' } }));
+    assert(!validDesign({ ...design, background: {
+      ...design.background, fill: { ...defaultPhotoFill, filter: 'unknown' },
+    } }));
+  }
 });

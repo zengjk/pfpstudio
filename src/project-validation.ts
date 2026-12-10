@@ -1,5 +1,5 @@
 import { textureBlends } from './render/texture.ts';
-import { clipModes, isCustomPath, neutralColor, type Design } from './render/document.ts';
+import { clipModes, isCustomPath, isPhotoFilter, neutralColor, type Design } from './render/document.ts';
 import type { Refinement } from './render/refinement.ts';
 
 type Dict = Record<string, unknown>;
@@ -33,6 +33,7 @@ export function validDesign(value: unknown): value is Design {
       typeof subject.flipX !== 'boolean' || typeof subject.flipY !== 'boolean' ||
       !clipModes.some(mode => mode === subject.clip) ||
       (subject.clipAngle !== undefined && !values(subject, { clipAngle: [0, 360] }))) return false;
+  if (subject.filter !== undefined && !isPhotoFilter(subject.filter)) return false;
   const { duotone, outline, shadow } = subject;
   if (!record(duotone) || !rgb(duotone.dark) || !rgb(duotone.light) || !values(duotone, { strength: [0, 1] }) ||
       !record(outline) || !color(outline.color) || !values(outline, { width: [0, .06], opacity: [0, 1], softness: [0, .033] })) return false;
@@ -59,7 +60,8 @@ export function validDesign(value: unknown): value is Design {
   if (!record(fill)) return false;
   if (fill.type === 'transparent') return true;
   if (fill.type === 'solid') return color(fill.color) && (fill.opacity === undefined || values(fill, { opacity: [0, 1] }));
-  if (fill.type === 'photo') return values(fill, { x: [-1, 1], y: [-1, 1], scale: [1, 4], blur: [0, .1] });
+  if (fill.type === 'photo') return values(fill, { x: [-1, 1], y: [-1, 1], scale: [1, 4], blur: [0, .1] }) &&
+    (fill.filter === undefined || isPhotoFilter(fill.filter));
   if (fill.type === 'pattern') return color(fill.paper) && color(fill.ink) &&
     values(fill, { size: [.05, .95], spacing: [.015, .25], angle: [0, 360] });
   if (fill.type === 'texture') return color(fill.color) &&

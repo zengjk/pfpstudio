@@ -19,6 +19,20 @@ export const neutralColor = {
   saturation: 0, temperature: 0, tint: 0, grayscale: 0, sepia: 0,
 };
 
+export const photoFilters = {
+  'Black & White': { grayscale: 1, contrast: .12 },
+  Sepia: { grayscale: 1, sepia: .85 },
+  Vintage: { saturation: -.35, contrast: -.18, temperature: .25, shadows: .15, sepia: .2 },
+  Vivid: { saturation: .45, contrast: .18 },
+  Warm: { temperature: .38, saturation: .08 },
+  Cool: { temperature: -.38, contrast: .08 },
+} satisfies Record<string, Partial<ColorAdjustments>>;
+export type PhotoFilter = keyof typeof photoFilters;
+
+export function isPhotoFilter(value: unknown): value is PhotoFilter {
+  return typeof value === 'string' && Object.hasOwn(photoFilters, value);
+}
+
 export const defaultShadow = { color: '#19152a', x: .012, y: .02, blur: .018, opacity: 0 };
 export const defaultGlow = { color: '#ffc86c', blur: .024, opacity: 0 };
 export const defaultOffset = { color: '#6658d8', x: .02, y: .02, opacity: 0 };
@@ -42,7 +56,9 @@ export const defaultTexture = {
   blend: 'overlay' as TextureBlend,
 };
 
-export const defaultPhotoFill = { type: 'photo' as const, x: 0, y: 0, scale: 1, blur: 0 };
+export const defaultPhotoFill: { type: 'photo'; x: number; y: number; scale: number; blur: number; filter?: PhotoFilter } = {
+  type: 'photo', x: 0, y: 0, scale: 1, blur: 0,
+};
 
 export interface Design {
   schemaVersion: 1;
@@ -75,6 +91,7 @@ export interface Design {
     clipAngle?: number;
     duotone: { dark: RGB; light: RGB; strength: number };
     color?: ColorAdjustments;
+    filter?: PhotoFilter;
     film?: Film;
     detail?: Detail;
     shadow?: typeof defaultShadow;

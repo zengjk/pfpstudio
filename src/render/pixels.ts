@@ -1,4 +1,4 @@
-import type { ClipMode, RGB } from './document.ts';
+import { neutralColor, photoFilters, type PhotoFilter, type ClipMode, type RGB } from './document.ts';
 
 export function renderDimensions(size: number, aspectRatio: number) {
   return {
@@ -65,6 +65,10 @@ export function adjustColor(data: Uint8ClampedArray, adjustment: import('./docum
     data[i + 1] = 255 * (g + sepia * (.349 * r + .686 * g + .168 * b - g));
     data[i + 2] = 255 * (b + sepia * (.272 * r + .534 * g + .131 * b - b));
   }
+}
+
+export function applyPhotoFilter(data: Uint8ClampedArray, filter: PhotoFilter) {
+  adjustColor(data, { ...neutralColor, ...photoFilters[filter] });
 }
 
 export function clipMaskKey(design: import('./document.ts').Design, width: number, height: number) {

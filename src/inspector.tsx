@@ -2,12 +2,24 @@ import { neutralDetail } from './render/detail.ts';
 import { textureBlends, type TextureBlend } from './render/texture.ts';
 import { neutralFilm } from './render/film.ts';
 import { useState } from 'react';
-import { defaultGlow, defaultOffset, defaultOuterOutline, defaultPath, defaultPattern, defaultPhotoFill, defaultShadow, defaultTexture, isCustomPath, neutralColor, type Design, type RGB } from './render/document.ts';
+import { defaultGlow, defaultOffset, defaultOuterOutline, defaultPath, defaultPattern, defaultPhotoFill, defaultShadow, defaultTexture, isCustomPath, isPhotoFilter, neutralColor, photoFilters, type PhotoFilter, type Design, type RGB } from './render/document.ts';
 
 export function Range({ label, value, min, max, step = .01, onChange }: {
   label: string; value: number; min: number; max: number; step?: number; onChange: (value: number) => void;
 }) {
   return <label>{label}<input type="range" min={min} max={max} step={step} value={value} onChange={event => onChange(event.target.valueAsNumber)} /></label>;
+}
+
+function PhotoFilterSelect({ label, value, change }: {
+  label: string; value?: PhotoFilter; change: (filter?: PhotoFilter) => void;
+}) {
+  return <label>{label}<select value={value ?? ''} onChange={event => {
+    const filter = event.target.value;
+    change(isPhotoFilter(filter) ? filter : undefined);
+  }}>
+    <option value="">None</option>
+    {Object.keys(photoFilters).map(filter => <option key={filter}>{filter}</option>)}
+  </select></label>;
 }
 
 function Color({ label, value, change }: { label: string; value: string; change: (value: string) => void }) {
@@ -31,6 +43,7 @@ export function ColorPanel({ subject, change }: { subject: Subject; change: (pat
   const detail = subject.detail ?? neutralDetail;
   const controls = Object.keys(neutralColor) as (keyof typeof neutralColor)[];
   return <>
+    <PhotoFilterSelect label="Portrait filter" value={subject.filter} change={filter => change({ filter })} />
     {controls.map(key => <Range key={key} label={key[0].toUpperCase() + key.slice(1)} value={color[key]}
       min={key === 'grayscale' || key === 'sepia' ? 0 : key === 'exposure' ? -2 : -1}
       max={key === 'exposure' ? 2 : 1} onChange={value => change({ color: { ...color, [key]: value } })} />)}
@@ -139,8 +152,9 @@ export function ShapePanel({ design, change, choosePhoto }: {
         update({ fill: { ...fill, blend: event.target.value as TextureBlend } });
       }}>{textureBlends.map(blend => <option key={blend}>{blend}</option>)}</select></label>
     </>}
+    <button onClick={choosePhoto}>Choose background photo</button>
     {fill.type === 'photo' && <>
-      <button onClick={choosePhoto}>Choose background photo</button>
+      <PhotoFilterSelect label="Background photo filter" value={fill.filter} change={filter => update({ fill: { ...fill, filter } })} />
       <Range label="Photo fill X" value={fill.x} min={-1} max={1} onChange={x => update({ fill: { ...fill, x } })} />
       <Range label="Photo fill Y" value={fill.y} min={-1} max={1} onChange={y => update({ fill: { ...fill, y } })} />
       <Range label="Photo fill scale" value={fill.scale} min={1} max={4} onChange={scale => update({ fill: { ...fill, scale } })} />

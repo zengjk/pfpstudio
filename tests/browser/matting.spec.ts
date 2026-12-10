@@ -175,6 +175,7 @@ test.describe('request interception', () => {
     });
     try {
       await expect.poll(() => requestCount).toBe(1);
+      await expect(page.getByRole('status')).toHaveText('Downloading cutout model…');
       await page.getByRole('button', { name: 'Cancel', exact: true }).click();
       await page.getByRole('button', { name: 'Run automatic cutout' }).click();
       await expect.poll(() => requestCount).toBe(2);

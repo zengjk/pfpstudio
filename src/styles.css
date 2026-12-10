@@ -52,6 +52,8 @@ header button:disabled { background: #2b2924; color: #efede8; border-color: #484
 }
 .opening { display: grid; min-height: 100dvh; place-items: center; }
 aside .save-status { font-size: .8rem; }
+aside .operation-status { margin: 0; }
+aside .operation-status:empty { position: absolute; }
 .templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: .5rem; }
 .templates button { display: grid; justify-items: center; gap: .35rem; padding: .4rem; }
 .templates canvas { width: 100%; border-radius: .3rem; }

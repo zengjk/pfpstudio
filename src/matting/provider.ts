@@ -4,19 +4,27 @@ import faceModel from './face-model.json';
 import { planarBgr } from './face.ts';
 import { selectedModel } from './selected-model.ts';
 import type { Request, Response } from './worker.ts';
+import type { MattingStage } from './session.ts';
+
+const deadlineStage: Record<MattingStage, string> = {
+  model: ' while downloading the model',
+  engine: ' while starting the cutout engine',
+  cutout: ' while processing the photo',
+};
 
 export interface MattingProvider {
-  segment(image: PortraitAssets, signal: AbortSignal): Promise<HTMLCanvasElement>;
+  segment(image: PortraitAssets, signal: AbortSignal, progress?: (stage: MattingStage) => void): Promise<HTMLCanvasElement>;
 }
 
 export class ModnetProvider implements MattingProvider {
   private worker?: Worker;
   private pending: Promise<unknown> = Promise.resolve();
 
-  private run(request: Request, signal: AbortSignal) {
-    return new Promise<Exclude<Response, { kind: 'error' }>>((resolve, reject) => {
+  private run(request: Request, signal: AbortSignal, progress?: (stage: MattingStage) => void) {
+    return new Promise<Exclude<Response, { kind: 'error' } | { kind: 'progress' }>>((resolve, reject) => {
       signal.throwIfAborted();
       const worker = this.worker ??= new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+      let stage: MattingStage | undefined;
       const cleanup = () => {
         window.clearTimeout(deadline);
         signal.removeEventListener('abort', cancel);
@@ -33,12 +41,18 @@ export class ModnetProvider implements MattingProvider {
       const cancel = () => stop(signal.reason);
       const fail = () => stop(new Error('The local matting worker stopped. Retry or refine the mask by hand.'));
       const reply = ({ data }: MessageEvent<Response>) => {
+        if (data.kind === 'progress') {
+          stage = data.stage;
+          if (!signal.aborted) progress?.(stage);
+          return;
+        }
         cleanup();
         if (data.kind !== 'error') resolve(data);
         else reject(new Error(data.message));
       };
       const deadline = window.setTimeout(() => {
-        stop(new Error('Automatic cutout took too long. Retry or refine the mask by hand.'));
+        const detail = stage ? deadlineStage[stage] : '';
+        stop(new Error(`Automatic cutout took too long${detail}. Retry or import a transparent cutout.`));
       }, 60_000);
       worker.addEventListener('message', reply);
       worker.addEventListener('error', fail);
@@ -52,7 +66,7 @@ export class ModnetProvider implements MattingProvider {
     });
   }
 
-  segment(image: PortraitAssets, signal: AbortSignal) {
+  segment(image: PortraitAssets, signal: AbortSignal, progress?: (stage: MattingStage) => void) {
     const job = this.pending.then(async () => {
       signal.throwIfAborted();
       const size = 512;
@@ -63,7 +77,7 @@ export class ModnetProvider implements MattingProvider {
       input.drawImage(image.source, fit.x, fit.y, fit.width, fit.height);
       const rgb = normalizeRGB(input.getImageData(0, 0, size, size).data);
       const modelUrl = new URL(`${import.meta.env.BASE_URL}models/${selectedModel.filename}`, document.baseURI).href;
-      const result = await this.run({ modelUrl, size, rgb }, signal);
+      const result = await this.run({ modelUrl, size, rgb }, signal, progress);
       if (result.kind !== 'success') throw new Error('Unexpected matting response.');
       const { width, height, alpha } = result;
       signal.throwIfAborted();

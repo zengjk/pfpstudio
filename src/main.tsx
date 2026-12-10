@@ -14,12 +14,18 @@ import { invertPalette, readLibrary, storeLibrary, type TemplateLibrary } from '
 import { ColorPanel, EffectsPanel, Range, ShapePanel } from './inspector.tsx';
 import { snapPosition, transformPose, type Pose } from './gesture.ts';
 import { encodeImage, type ExportFormat } from './render/export.ts';
+import type { MattingStage } from './matting/session.ts';
 import './styles.css';
 
 const sample = demoPortrait();
 const tools = ['Photo', 'Cutout', 'Shape', 'Color', 'Effects', 'Templates', 'Export'] as const;
 type Tool = typeof tools[number];
 type MatteStatus = 'idle' | 'loading' | 'ready' | 'manual';
+const cutoutStageText: Record<MattingStage, string> = {
+  model: 'Downloading cutout model…',
+  engine: 'Starting cutout engine…',
+  cutout: 'Cutting out subject on this device…',
+};
 
 function App() {
   const [history, setHistory] = useState(() => createHistory({ design: sunsetPop, refinement: emptyRefinement }));
@@ -43,6 +49,7 @@ function App() {
   const [assets, setAssets] = useState<PortraitAssets>(sample);
   const [tool, setTool] = useState<Tool>('Photo');
   const [status, setStatus] = useState<MatteStatus>('idle');
+  const [cutoutStage, setCutoutStage] = useState<MattingStage>();
   const [message, setMessage] = useState('');
   const [storageStatus, setStorageStatus] = useState<'opening' | 'ready' | 'unavailable'>('opening');
   const [saved, setSaved] = useState(false);
@@ -226,10 +233,11 @@ function App() {
   }
 
   async function extract(photo: PortraitAssets, request: AbortController) {
+    setCutoutStage(undefined);
     setStatus('loading');
     try {
       const { modnet } = await import('./matting/instance.ts');
-      const matte = await modnet.segment(photo, request.signal);
+      const matte = await modnet.segment(photo, request.signal, setCutoutStage);
       if (request.signal.aborted) return;
       setAssets(value => ({ ...value, matte }));
       setStatus('ready');
@@ -575,6 +583,10 @@ function App() {
       </section>
       <aside aria-label={tool}>
         <h1>{tool}</h1>
+        <p className="operation-status" role="status">{message || (status === 'loading'
+          ? cutoutStage ? cutoutStageText[cutoutStage] : 'Preparing local cutout…'
+          : status === 'ready' ? 'Cutout ready' : '')}</p>
+        {status === 'loading' && <button onClick={() => { generation.current?.abort(); setStatus('manual'); }}>Cancel</button>}
         <input hidden ref={picker} data-portrait-photo type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
@@ -599,7 +611,7 @@ function App() {
           <button onClick={() => picker.current?.click()}>Choose photo</button>
           <button className="camera-control" onClick={() => cameraPicker.current?.click()}>Take photo</button>
           <button onClick={() => projectPicker.current?.click()}>Open project</button>
-          <p>Drop or paste a JPEG, PNG or WebP.</p>
+          <p>Drop or paste a JPEG, PNG or WebP. A transparent cutout skips automatic processing.</p>
           <Range label="Horizontal position" value={design.subject.x} min={-1} max={2} onChange={x => subject({ x })} />
           <Range label="Vertical position" value={design.subject.y} min={-1} max={2} onChange={y => subject({ y })} />
           <Range label="Scale" value={design.subject.scale} min={.1} max={4} onChange={scale => subject({ scale })} />
@@ -624,7 +636,6 @@ function App() {
             setMessage('');
             void extract(assets, request);
           }}>Run automatic cutout</button>
-          {status === 'loading' && <button onClick={() => { generation.current?.abort(); setStatus('manual'); }}>Cancel</button>}
           <label>Clipping <select value={design.subject.clip} onChange={event => subject({ clip: event.target.value as Design['subject']['clip'] })}>
             <option value="free">Free</option><option value="full">Full shape</option><option value="top">Top pop-out</option><option value="bottom">Bottom pop-out</option>
             <option value="left">Left pop-out</option><option value="right">Right pop-out</option><option value="angle">Angled pop-out</option>
@@ -723,7 +734,6 @@ function App() {
           <button disabled={exporting} onClick={() => void saveProjectFile()}>Save editable project</button>
         </>}
         <p className="save-status">{storageStatus === 'unavailable' ? 'Local storage unavailable' : saved ? 'Saved on this device' : 'Saving locally…'}</p>
-        <p role="status">{message || (status === 'loading' ? 'Preparing local cutout…' : status === 'ready' ? 'Cutout ready' : '')}</p>
       </aside>
     </main>
   );

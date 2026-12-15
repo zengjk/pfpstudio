@@ -13,11 +13,19 @@ import { templates } from './templates.ts';
 import { invertPalette, readLibrary, storeLibrary, type TemplateLibrary } from './template-library.ts';
 import { ColorPanel, EffectsPanel, Range, ShapePanel } from './inspector.tsx';
 import { snapPosition, transformPose, type Pose } from './gesture.ts';
-import { encodeImage, type ExportFormat } from './render/export.ts';
+import { encodeImage, encodeCutout, type ExportFormat } from './render/export.ts';
 import type { MattingStage } from './matting/session.ts';
+import { renderDimensions } from './render/pixels.ts';
+import { Icon } from './icons.tsx';
+import { QuickStyles, Thumbnail } from './thumbnails.tsx';
 import './styles.css';
 
-const sample = demoPortrait();
+async function studioPortrait(signal: AbortSignal) {
+  const response = await fetch(import.meta.env.BASE_URL + 'studio-portrait.webp', { signal });
+  if (!response.ok) throw new Error('The sample portrait is unavailable.');
+  return decodePhoto(await response.blob());
+}
+
 const tools = ['Photo', 'Cutout', 'Shape', 'Color', 'Effects', 'Templates', 'Export'] as const;
 type Tool = typeof tools[number];
 type MatteStatus = 'idle' | 'loading' | 'ready' | 'manual';
@@ -46,7 +54,7 @@ function App() {
   const activeStroke = useRef<{ pointer: number; stroke: Stroke } | null>(null);
   const [fittingFace, setFittingFace] = useState(false);
   const faceRequest = useRef<AbortController | null>(null);
-  const [assets, setAssets] = useState<PortraitAssets>(sample);
+  const [assets, setAssets] = useState<PortraitAssets>(demoPortrait);
   const [tool, setTool] = useState<Tool>('Photo');
   const [status, setStatus] = useState<MatteStatus>('idle');
   const [cutoutStage, setCutoutStage] = useState<MattingStage>();
@@ -66,6 +74,8 @@ function App() {
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [avatar, setAvatar] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const brushCursor = useRef<HTMLSpanElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const projectPicker = useRef<HTMLInputElement>(null);
   const cameraPicker = useRef<HTMLInputElement>(null);
@@ -82,16 +92,20 @@ function App() {
     void (async () => {
       try {
         const previous = await readProject();
-        if (previous && !request.signal.aborted) {
-          const photo = await restoreAssets(previous, sample);
+        if (!request.signal.aborted) {
+          const photo: PortraitAssets = previous
+            ? await restoreAssets(previous, demoPortrait)
+            : await studioPortrait(request.signal).catch(demoPortrait);
           if (request.signal.aborted) {
             if (photo.source instanceof ImageBitmap) photo.source.close();
             photo.backgroundPhoto?.image.close();
             return;
           }
           setAssets(photo);
-          setHistory(createHistory({ design: previous.design, refinement: previous.refinement }));
-          setSaved(true);
+          if (previous) {
+            setHistory(createHistory({ design: previous.design, refinement: previous.refinement }));
+            setSaved(true);
+          }
         }
         if (!request.signal.aborted) setStorageStatus('ready');
       } catch {
@@ -168,7 +182,16 @@ function App() {
     }
   }
 
+  function selectTool(next: Tool) {
+    setTool(next);
+    setView('design');
+    setBrush(null);
+    setSelectingSubject(false);
+    setExpanded(false);
+  }
+
   function setDesign(edit: (design: Design) => Design) {
+    setView('design');
     const editGroup = group.current;
     setHistory(value => editHistory(value, { ...value.current, design: edit(value.current.design) }, editGroup));
   }
@@ -248,7 +271,7 @@ function App() {
     }
   }
 
-  async function importPhoto(file: File) {
+  async function importPhoto(file: File | 'portrait' | 'illustration') {
     faceRequest.current?.abort();
     generation.current?.abort();
     const request = new AbortController();
@@ -256,9 +279,10 @@ function App() {
     setMessage('');
     setStatus('idle');
     try {
-      const photo = await decodePhoto(file);
+      const photo = file === 'illustration' ? demoPortrait() :
+        file === 'portrait' ? await studioPortrait(request.signal) : await decodePhoto(file);
       if (request.signal.aborted) {
-        photo.source.close();
+        if (photo.source instanceof ImageBitmap) photo.source.close();
         return;
       }
       activeStroke.current = null;
@@ -269,7 +293,7 @@ function App() {
       setAssets(value => ({ ...photo, backgroundPhoto: value.backgroundPhoto }));
       setHistory(value => createHistory({ ...value.current, refinement: emptyRefinement }));
       setView('design');
-      if (photo.hasAlpha) setStatus('manual');
+      if (!('hasAlpha' in photo) || photo.hasAlpha) setStatus('manual');
       else await extract(photo, request);
     } catch (error) {
       if (!request.signal.aborted) setMessage(error instanceof Error ? error.message : 'Could not read this image.');
@@ -310,7 +334,7 @@ function App() {
     const canvas = preview.current;
     if (!canvas) return;
     if (view === 'design') {
-      render(pose ? { ...design, subject: { ...design.subject, ...pose } } : design, editedAssets, 512, canvas);
+      render(pose ? { ...design, subject: { ...design.subject, ...pose } } : design, editedAssets, pose ? 320 : 512, canvas);
     } else {
       canvas.width = 512;
       canvas.height = 512;
@@ -427,7 +451,7 @@ function App() {
     try {
       const { unpackProject } = await import('./project-file.ts');
       const project = await unpackProject(file);
-      const photo = await restoreAssets(project, sample);
+      const photo = await restoreAssets(project, demoPortrait);
       if (request.signal.aborted) {
         if (photo.source instanceof ImageBitmap) photo.source.close();
         photo.backgroundPhoto?.image.close();
@@ -447,8 +471,8 @@ function App() {
     }
   }
 
-  async function exportImage(mode: 'download' | 'clipboard' | 'templates' = 'download') {
-    if (exportRunning.current) return;
+  async function exportImage(mode: 'download' | 'clipboard' | 'templates' | 'cutout' = 'download') {
+    if (exportRunning.current || draft) return;
     setMessage('');
     const resolution = size || customSize;
     if (!Number.isInteger(resolution) || resolution < 64 || resolution > 2048) {
@@ -469,6 +493,8 @@ function App() {
           'image/png': Promise.resolve().then(() => encodeImage(design, editedAssets, resolution, 'image/png', quality)),
         })]);
         setMessage('Copied PNG to the clipboard.');
+      } else if (mode === 'cutout') {
+        download(await encodeCutout(editedAssets, resolution), 'pfp-studio-cutout.png');
       } else if (mode === 'templates') {
         const { encodeTemplatePack } = await import('./render/batch.ts');
         setMessage(`Exporting 0 of ${templates.length} templates…`);
@@ -493,8 +519,14 @@ function App() {
 
   if (storageStatus === 'opening') return <main className="opening" role="status">Opening PFP Studio…</main>;
 
+  const resolution = size || customSize;
+  const output = renderDimensions(resolution, design.aspectRatio);
+  const busy = !!draft || !!pose;
+  const transforming = tool === 'Photo' && view === 'design';
+  const painting = (brush || selectingSubject) && view === 'matte';
+  const placement = pose ?? design.subject;
   return (
-    <main className="studio"
+    <main className={expanded ? 'studio expanded' : 'studio'}
       onPointerDownCapture={event => {
         if (event.target instanceof HTMLInputElement && event.target.type === 'range') {
           group.current = `range-${nextGroup.current++}`;
@@ -502,26 +534,61 @@ function App() {
       }}
       onPointerUpCapture={() => { group.current = undefined; }}
       onPointerCancelCapture={() => { group.current = undefined; }}
-      onBlurCapture={() => { group.current = undefined; }}
+      onBlurCapture={event => {
+        if (!event.relatedTarget) group.current = undefined;
+      }}
       onDragOver={event => event.preventDefault()} onDrop={event => {
-      event.preventDefault();
-      if (event.dataTransfer.files[0]) void importPhoto(event.dataTransfer.files[0]);
-    }}>
-      <header><strong>PFP Studio</strong><span>{design.name}</span>
-        <button disabled={!history.past.length || !!draft} onClick={() => setHistory(undoHistory)}>Undo</button>
-        <button disabled={!history.future.length || !!draft} onClick={() => setHistory(redoHistory)}>Redo</button>
-        <button onClick={() => setTool('Export')}>Export</button></header>
+        event.preventDefault();
+        const file = event.dataTransfer.files[0];
+        if (!file) return;
+        if (file.name.toLowerCase().endsWith('.pfp')) void openProjectFile(file);
+        else if (event.target instanceof Element && event.target.closest('[data-background-drop]')) void importBackground(file);
+        else void importPhoto(file);
+      }}>
+      <header>
+        <strong><img src={import.meta.env.BASE_URL + 'icon.svg'} width="33" height="33" alt="" />PFP Studio</strong>
+        <span className="design-name">{design.name}</span>
+        <span className={storageStatus === 'unavailable' ? 'save-status unavailable' : 'save-status'}>{saved && storageStatus === 'ready' && <Icon name="check" size={16} />}
+          {storageStatus === 'unavailable' ? 'Local storage unavailable' : saved ? 'Saved on this device' : 'Saving locally…'}
+        </span>
+        <button className="icon" aria-label="Undo" title="Undo (Ctrl / ⌘ Z)" disabled={!history.past.length || busy} onClick={() => setHistory(undoHistory)}><Icon name="undo" /></button>
+        <button className="icon" aria-label="Redo" title="Redo (Ctrl / ⌘ Shift Z)" disabled={!history.future.length || busy} onClick={() => setHistory(redoHistory)}><Icon name="redo" /></button>
+        <button className="primary" disabled={busy} onClick={() => selectTool('Export')}><Icon name="Export" size={17} />Export</button>
+      </header>
       <nav aria-label="Editor tools">
-        {tools.map(item => <button key={item} aria-pressed={tool === item} onClick={() => setTool(item)}>{item}</button>)}
+        {tools.map(item => <button key={item} aria-pressed={tool === item} disabled={busy} onClick={() => selectTool(item)}>
+          <Icon name={item} size={22} />{item}
+        </button>)}
       </nav>
       <section className="viewport" aria-label="Canvas">
+        <div className="preview-options">
+          <button aria-pressed={view === 'before'} disabled={busy} onClick={() => setView(view === 'before' ? 'design' : 'before')}>
+            <Icon name="compare" size={16} />Original
+          </button>
+          <label><input type="checkbox" checked={avatar} disabled={busy} onChange={event => {
+            setView('design');
+            setAvatar(event.target.checked);
+          }} /> <Icon name="circle" size={16} /> Circle preview</label>
+        </div>
         <div className="canvas-region">
-          <div className={avatar && view === 'design' ? 'paper avatar' : 'paper'}
+          <div className={view === 'matte' ? 'paper matte' : avatar && view === 'design' ? 'paper avatar' : 'paper'}
             style={{ width: `min(100cqw, calc(100cqh * ${view === 'design' ? design.aspectRatio : 1}), 640px)` }}>
-          <canvas ref={preview} aria-label="Portrait preview" className={(brush || selectingSubject) && view === 'matte' ? 'painting' : tool === 'Photo' && view === 'design' ? 'transforming' : ''}
+          <canvas ref={preview} aria-label="Portrait preview" tabIndex={transforming ? 0 : undefined}
+            onKeyDown={event => {
+              if (!transforming || busy || !event.key.startsWith('Arrow')) return;
+              event.preventDefault();
+              const step = event.shiftKey ? .05 : .01;
+              const move = (value: number) => Math.min(2, Math.max(-1, Math.round(value * 100) / 100));
+              if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                subject({ x: move(placement.x + (event.key === 'ArrowRight' ? step : -step)) });
+              } else {
+                subject({ y: move(placement.y + (event.key === 'ArrowDown' ? step : -step)) });
+              }
+            }}
+            className={painting ? 'painting' : transforming ? 'transforming' : ''}
             onPointerDown={event => {
               if (event.button !== 0) return;
-              if (tool === 'Photo' && view === 'design') {
+              if (transforming) {
                 if ((gesture.current?.points.size ?? 0) >= 2) return;
                 const active = gesture.current ?? {
                   points: new Map<number, Point>(),
@@ -552,6 +619,12 @@ function App() {
               setDraft(stroke);
             }}
             onPointerMove={event => {
+              if (brushCursor.current) {
+                brushCursor.current.hidden = false;
+                const point = viewportPoint(event);
+                brushCursor.current.style.left = point.x + 'px';
+                brushCursor.current.style.top = point.y + 'px';
+              }
               const movement = gesture.current;
               if (movement?.points.has(event.pointerId)) {
                 movement.points.set(event.pointerId, viewportPoint(event));
@@ -575,14 +648,28 @@ function App() {
             onPointerCancel={event => { finishStroke(event, false); finishPose(event, false); }}
             onLostPointerCapture={event => { finishStroke(event, false); finishPose(event, false); }}
           />
+          {brush && view === 'matte' && <span ref={brushCursor} hidden className="brush-cursor" aria-hidden="true"
+            style={{ width: 200 * brushRadius * Math.min(assets.width / assets.height, assets.height / assets.width) + '%' }} />}
           {guides.x !== undefined && <span aria-hidden="true" className="guide guide-x" style={{ left: `${guides.x * 100}%` }} />}
           {guides.y !== undefined && <span aria-hidden="true" className="guide guide-y" style={{ top: `${guides.y * 100}%` }} />}
           </div>
         </div>
-        <label><input type="checkbox" checked={avatar} onChange={event => setAvatar(event.target.checked)} /> Circle preview</label>
+        <div className="canvas-hint">
+          {view === 'before' ? 'Original photo' : view === 'matte' ? 'White areas stay visible' :
+            transforming ? <><Icon name="move" size={15} /> Drag to position · Arrow keys to nudge</> : design.name}
+        </div>
+        {tool !== 'Cutout' && tool !== 'Templates' && <QuickStyles assets={editedAssets} selected={design.name}
+          apply={preset => setDesign(() => preset)} showAll={() => selectTool('Templates')} />}
       </section>
-      <aside aria-label={tool}>
-        <h1>{tool}</h1>
+      <aside key={tool} aria-label={tool}>
+        <div className="panel-heading">
+          <h1>{tool}</h1>
+          {tool === 'Photo' && <button className="plain" onClick={() => subject({
+            x: .5, y: .5, scale: 1, rotation: 0, flipX: false, flipY: false,
+          })}><Icon name="reset" size={15} />Reset framing</button>}
+          <button disabled={busy} className="icon panel-toggle" aria-expanded={expanded} aria-label={expanded ? 'Shrink panel' : 'Expand panel'}
+            onClick={() => setExpanded(!expanded)}><Icon name="more" /></button>
+        </div>
         <p className="operation-status" role="status">{message || (status === 'loading'
           ? cutoutStage ? cutoutStageText[cutoutStage] : 'Preparing local cutout…'
           : status === 'ready' ? 'Cutout ready' : '')}</p>
@@ -608,28 +695,52 @@ function App() {
           if (file) void openProjectFile(file);
         }} />
         {tool === 'Photo' && <>
-          <button onClick={() => picker.current?.click()}>Choose photo</button>
-          <button className="camera-control" onClick={() => cameraPicker.current?.click()}>Take photo</button>
-          <button onClick={() => projectPicker.current?.click()}>Open project</button>
-          <p>Drop or paste a JPEG, PNG or WebP. A transparent cutout skips automatic processing.</p>
-          <Range label="Horizontal position" value={design.subject.x} min={-1} max={2} onChange={x => subject({ x })} />
-          <Range label="Vertical position" value={design.subject.y} min={-1} max={2} onChange={y => subject({ y })} />
-          <Range label="Scale" value={design.subject.scale} min={.1} max={4} onChange={scale => subject({ scale })} />
-          <Range label="Rotation" value={design.subject.rotation} min={-180} max={180} step={1} onChange={rotation => subject({ rotation })} />
-          <button onClick={() => subject({ flipX: !design.subject.flipX })}>Flip horizontal</button>
-          <button onClick={() => subject({ flipY: !design.subject.flipY })}>Flip vertical</button>
+          <button className="upload" aria-label="Choose photo" onClick={() => picker.current?.click()}>
+            <Icon name="upload" size={23} />Choose photo
+            <small>Drop or paste a JPG, PNG or WebP</small>
+          </button>
+          <div className="row">
+            <button className="camera-control" onClick={() => cameraPicker.current?.click()}><Icon name="Photo" size={16} />Take photo</button>
+            <button onClick={() => projectPicker.current?.click()}><Icon name="folder" size={17} />Open project</button>
+          </div>
+          <h2>Framing</h2>
+          <div className="row">
+            <button disabled={fittingFace || status === 'loading'} onClick={() => void frameFace()}><Icon name="face" size={17} />{fittingFace ? 'Finding face…' : 'Fit face'}</button>
+            <button onClick={frameVisiblePortrait} aria-label="Fit visible portrait"><Icon name="fit" size={17} />Fit portrait</button>
+          </div>
+          <Range label="Scale" value={placement.scale} min={.1} max={4} onChange={scale => subject({ scale })} />
+          <Range label="Rotation" value={placement.rotation} min={-180} max={180} step={1} onChange={rotation => subject({ rotation })} />
+          <div className="row">
+            <button aria-pressed={design.subject.flipX} onClick={() => subject({ flipX: !design.subject.flipX })}><Icon name="flipX" size={17} />Flip horizontal</button>
+            <button aria-pressed={design.subject.flipY} onClick={() => subject({ flipY: !design.subject.flipY })}><Icon name="flipY" size={17} />Flip vertical</button>
+          </div>
+          <h2>Position <button className="plain" onClick={() => subject({ x: .5, y: .5 })}><Icon name="center" size={15} />Center</button></h2>
+          <Range label="Horizontal position" value={placement.x} min={-1} max={2} onChange={x => subject({ x })} />
+          <Range label="Vertical position" value={placement.y} min={-1} max={2} onChange={y => subject({ y })} />
           <label><input type="checkbox" checked={snap} onChange={event => setSnap(event.target.checked)} /> Snap to center and shape bounds</label>
-          <button disabled={fittingFace || status === 'loading'} onClick={() => void frameFace()}>{fittingFace ? 'Finding face…' : 'Fit face'}</button>
-          <button onClick={frameVisiblePortrait}>Fit visible portrait</button>
-          <button onClick={() => subject({ x: .5, y: .5 })}>Center</button>
-          <button onClick={() => subject({ x: .5 })}>Center horizontally</button>
-          <button onClick={() => subject({ y: .5 })}>Center vertically</button>
+          <div className="row">
+            <button onClick={() => subject({ x: .5 })}>Center horizontally</button>
+            <button onClick={() => subject({ y: .5 })}>Center vertically</button>
+          </div>
+          <details>
+            <summary>Try a sample</summary>
+            <p>This replaces your photo and its mask.</p>
+            <div className="row">
+              <button onClick={() => void importPhoto('portrait')}>Studio portrait</button>
+              <button onClick={() => void importPhoto('illustration')}>Illustration</button>
+            </div>
+          </details>
+          <p className="privacy"><Icon name="lock" size={15} />Photos stay on this device</p>
         </>}
         {tool === 'Cutout' && <>
-          <label>Preview <select value={view} onChange={event => setView(event.target.value as typeof view)}>
+          <label>Preview <select value={view} disabled={busy} onChange={event => {
+            setView(event.target.value as typeof view);
+            setSelectingSubject(false);
+            setBrush(null);
+          }}>
             <option value="design">Design</option><option value="before">Original</option><option value="foreground">Foreground</option><option value="matte">Alpha</option>
           </select></label>
-          <button disabled={!assets.original || status === 'loading'} onClick={() => {
+          <button className="primary" disabled={busy || !assets.original || status === 'loading'} onClick={() => {
             generation.current?.abort();
             const request = new AbortController();
             generation.current = request;
@@ -640,6 +751,7 @@ function App() {
             <option value="free">Free</option><option value="full">Full shape</option><option value="top">Top pop-out</option><option value="bottom">Bottom pop-out</option>
             <option value="left">Left pop-out</option><option value="right">Right pop-out</option><option value="angle">Angled pop-out</option>
           </select></label>
+          <h2>Refine mask</h2>
           <label>Base mask <select value={refinement.base ?? 'automatic'}
             onChange={event => {
               setSelectingSubject(false);
@@ -650,16 +762,16 @@ function App() {
             <option value="full">Full image</option>
             <option value="empty">Empty mask</option>
           </select></label>
-          <button aria-pressed={selectingSubject} disabled={(refinement.base ?? 'automatic') !== 'automatic'} onClick={() => {
+          <button aria-pressed={selectingSubject && view === 'matte'} disabled={(refinement.base ?? 'automatic') !== 'automatic'} onClick={() => {
             setBrush(null);
-            setSelectingSubject(!selectingSubject);
+            setSelectingSubject(view !== 'matte' || !selectingSubject);
             setView('matte');
           }}>Select connected subject</button>
-          {selectingSubject && <p>Tap a subject in the alpha preview.</p>}
+          {selectingSubject && view === 'matte' && <p>Tap a subject in the alpha preview.</p>}
           {refinement.selection && <button onClick={() => refine({ selection: undefined })}>Show all subjects</button>}
           <button disabled={!refinement.strokes.length} onClick={() => refine({ strokes: [] })}>Clear brush strokes</button>
-          <div className="brush-tools">
-            {(['erase', 'restore'] as const).map(mode => <button key={mode} aria-pressed={brush === mode} onClick={() => {
+          <div className="row">
+            {(['erase', 'restore'] as const).map(mode => <button key={mode} aria-pressed={brush === mode && view === 'matte'} onClick={() => {
               setSelectingSubject(false);
               setBrush(mode);
               setView('matte');
@@ -667,17 +779,19 @@ function App() {
           </div>
           <Range label="Brush radius" value={brushRadius} min={.005} max={.15} step={.005} onChange={setBrushRadius} />
           <Range label="Brush softness" value={brushSoftness} min={0} max={1} onChange={setBrushSoftness} />
+          <h2>Edges</h2>
           <Range label="Feather" value={refinement.feather} min={0} max={.025} step={.001} onChange={feather => refine({ feather })} />
           <Range label="Edge contraction" value={refinement.contraction} min={0} max={.02} step={.001} onChange={contraction => refine({ contraction })} />
           {design.subject.clip === 'angle' && <Range label="Clipping angle" value={design.subject.clipAngle ?? 45} min={0} max={360} step={1}
             onChange={clipAngle => subject({ clipAngle })} />}
           <Range label="Pop-out boundary" value={design.subject.boundary} min={0} max={1} onChange={boundary => subject({ boundary })} />
         </>}
-        {tool === 'Shape' && <ShapePanel design={design} change={setDesign} choosePhoto={() => backgroundPicker.current?.click()} />}
-        {tool === 'Color' && <ColorPanel subject={design.subject} change={subject} />}
+        {tool === 'Shape' && <ShapePanel design={design} assets={editedAssets} change={setDesign} choosePhoto={() => backgroundPicker.current?.click()} />}
+        {tool === 'Color' && <ColorPanel design={design} assets={editedAssets} change={subject} />}
         {tool === 'Effects' && <EffectsPanel subject={design.subject} change={subject} />}
         {tool === 'Templates' && <>
           <label><input type="checkbox" checked={favoritesOnly} onChange={event => setFavoritesOnly(event.target.checked)} /> Favorites only</label>
+          {favoritesOnly && !library.favorites.length && <p>Turn off the filter and star a template to add it here.</p>}
           <div className="templates">
             {[...templates.map(preset => ({ id: preset.name, design: preset })), ...library.custom]
               .filter(({ id }) => !favoritesOnly || library.favorites.includes(id))
@@ -728,23 +842,25 @@ function App() {
           {size === 0 && <label>Custom longest edge<input type="number" min={64} max={2048}
             value={Number.isNaN(customSize) ? '' : customSize} onChange={event => setCustomSize(event.target.valueAsNumber)} /></label>}
           {format === 'image/jpeg' && <Range label="JPEG quality" value={quality} min={.1} max={1} onChange={setQuality} />}
-          <button disabled={exporting} onClick={() => void exportImage()}>Download</button>
-          <button disabled={exporting} onClick={() => void exportImage('clipboard')}>Copy PNG</button>
+          {Number.isInteger(resolution) && resolution >= 64 && resolution <= 2048 &&
+            <p className="dimensions">{output.width} × {output.height} px</p>}
+          {format === 'image/jpeg' && !design.canvasFill && <p>JPEG fills transparent areas with white.</p>}
+          {avatar && <p>Circle preview is for framing only. The full canvas will be exported.</p>}
+          <button className="primary" disabled={exporting} onClick={() => void exportImage()}><Icon name="Export" />Download</button>
+          <button disabled={exporting} onClick={() => void exportImage('clipboard')}><Icon name="copy" size={16} />Copy PNG</button>
           <button disabled={exporting} onClick={() => void exportImage('templates')}>Download 12 templates as ZIP</button>
-          <button disabled={exporting} onClick={() => void saveProjectFile()}>Save editable project</button>
+          <h2>Transparent cutout</h2>
+          <p>Save the masked photo at its original proportions, without the background, filters or effects.</p>
+          <button disabled={exporting || status === 'loading'} onClick={() => void exportImage('cutout')}>
+            <Icon name="Cutout" size={17} />Download cutout PNG
+          </button>
+          <h2>Project file</h2>
+          <p>Keep a copy with the original photos, mask and editable settings.</p>
+          <button disabled={exporting} onClick={() => void saveProjectFile()}><Icon name="folder" size={17} />Save editable project</button>
         </>}
-        <p className="save-status">{storageStatus === 'unavailable' ? 'Local storage unavailable' : saved ? 'Saved on this device' : 'Saving locally…'}</p>
       </aside>
     </main>
   );
-}
-
-function Thumbnail({ design, assets }: { design: Design; assets: PortraitAssets }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    if (ref.current) render(design, assets, 112, ref.current);
-  }, [design, assets]);
-  return <canvas ref={ref} aria-hidden="true" />;
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

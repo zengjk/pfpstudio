@@ -25,3 +25,14 @@ test('outline remains solid inside a wide radius and antialiased at its edge', (
   paintOutline(output, image, silhouetteDistances(image), 3);
   assert.deepEqual([3, 7, 11, 15, 19, 23, 27].map(i => output[i]), [255, 255, 255, 128, 0, 0, 42]);
 });
+
+test('a single-row silhouette finds seeds in both directions and handles an empty mask', () => {
+  const image = { width: 7, height: 1, data: new Uint8ClampedArray(7 * 4) };
+  image.data[3] = 127;
+  const output = new Uint8ClampedArray(image.data.length);
+  paintOutline(output, image, silhouetteDistances(image), 5);
+  assert.deepEqual(output, image.data);
+  image.data[2 * 4 + 3] = 128;
+  image.data[5 * 4 + 3] = 255;
+  assert.deepEqual([...silhouetteDistances(image)], [4, 1, 0, 1, 1, 0, 1]);
+});

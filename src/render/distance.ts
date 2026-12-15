@@ -28,16 +28,25 @@ function transformLine(input: Float64Array, length: number, result: Float64Array
 export function silhouetteDistances(image: ImageData) {
   const { width, height, data } = image;
   const distances = new Float32Array(width * height);
-  const length = Math.max(width, height);
-  const input = new Float64Array(length);
-  const output = new Float64Array(length);
-  const sites = new Int32Array(length);
-  const limits = new Float64Array(length + 1);
+  const input = new Float64Array(height);
+  const output = new Float64Array(height);
+  const sites = new Int32Array(height);
+  const limits = new Float64Array(height + 1);
   for (let y = 0; y < height; y++) {
     const row = y * width;
-    for (let x = 0; x < width; x++) input[x] = data[(row + x) * 4 + 3] >= 128 ? 0 : outside;
-    transformLine(input, width, output, sites, limits);
-    distances.set(output.subarray(0, width), row);
+    // The first pass has binary seeds, so the nearest pixel in either
+    // direction gives the exact horizontal distance without a parabola scan.
+    let previous = -1;
+    for (let x = 0; x < width; x++) {
+      if (data[(row + x) * 4 + 3] >= 128) previous = x;
+      distances[row + x] = previous < 0 ? outside : (x - previous) ** 2;
+    }
+    if (previous < 0) continue;
+    for (let x = previous - 1; x >= 0; x--) {
+      const left = distances[row + x];
+      if (left === 0) previous = x;
+      else distances[row + x] = Math.min(left, (previous - x) ** 2);
+    }
   }
   for (let x = 0; x < width; x++) {
     for (let y = 0; y < height; y++) input[y] = distances[y * width + x];

@@ -1,29 +1,49 @@
+import { FilterGallery } from './thumbnails.tsx';
+import type { PortraitAssets } from './render/canvas.ts';
+import { Icon } from './icons.tsx';
 import { neutralDetail } from './render/detail.ts';
 import { textureBlends, type TextureBlend } from './render/texture.ts';
 import { neutralFilm } from './render/film.ts';
-import { useState } from 'react';
-import { defaultGlow, defaultOffset, defaultOuterOutline, defaultPath, defaultPattern, defaultPhotoFill, defaultShadow, defaultTexture, isCustomPath, isPhotoFilter, neutralColor, photoFilters, type PhotoFilter, type Design, type RGB } from './render/document.ts';
+import { useId, useState } from 'react';
+import { defaultGlow, defaultOffset, defaultOuterOutline, defaultPath, defaultPattern, defaultPhotoFill, defaultShadow, defaultTexture, isCustomPath, neutralColor, type Design, type RGB } from './render/document.ts';
 
 export function Range({ label, value, min, max, step = .01, onChange }: {
   label: string; value: number; min: number; max: number; step?: number; onChange: (value: number) => void;
 }) {
-  return <label>{label}<input type="range" min={min} max={max} step={step} value={value} onChange={event => onChange(event.target.valueAsNumber)} /></label>;
-}
-
-function PhotoFilterSelect({ label, value, change }: {
-  label: string; value?: PhotoFilter; change: (filter?: PhotoFilter) => void;
-}) {
-  return <label>{label}<select value={value ?? ''} onChange={event => {
-    const filter = event.target.value;
-    change(isPhotoFilter(filter) ? filter : undefined);
-  }}>
-    <option value="">None</option>
-    {Object.keys(photoFilters).map(filter => <option key={filter}>{filter}</option>)}
-  </select></label>;
+  const id = useId();
+  const display = Number(value.toFixed(4));
+  return <div className="range">
+    <label htmlFor={id}>{label}</label>
+    <input key={display} type="number" aria-label={label + ' value'} min={min} max={max} step="any"
+      defaultValue={display} onKeyDown={event => {
+        if (event.key === 'Escape') event.currentTarget.value = String(display);
+        if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur();
+      }} onBlur={event => {
+        const field = event.currentTarget;
+        if (field.validity.valid && Number.isFinite(field.valueAsNumber) && field.valueAsNumber !== display) {
+          onChange(field.valueAsNumber);
+        } else field.value = String(display);
+      }} />
+    <input id={id} type="range" min={min} max={max} step={step} value={value}
+      style={{ backgroundSize: ((value - min) / (max - min)) * 100 + '% 4px, 100% 4px' }}
+      onChange={event => onChange(event.target.valueAsNumber)} />
+  </div>;
 }
 
 function Color({ label, value, change }: { label: string; value: string; change: (value: string) => void }) {
-  return <label>{label}<input type="color" value={value} onChange={event => change(event.target.value)} /></label>;
+  return <div className="swatch">
+    <label>{label}<input type="color" value={value} onChange={event => change(event.target.value)} /></label>
+    <input key={value} aria-label={label + ' hex'} defaultValue={value} maxLength={7}
+      onKeyDown={event => {
+        if (event.key === 'Escape') event.currentTarget.value = value;
+        if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur();
+      }} onBlur={event => {
+        const next = event.target.value.trim().replace(/^#/, '');
+        if (/^[0-9a-f]{6}$/i.test(next)) {
+          if (next.toLowerCase() !== value.toLowerCase()) change('#' + next);
+        } else event.target.value = value;
+      }} />
+  </div>;
 }
 
 function hex(rgb: RGB) {
@@ -37,16 +57,30 @@ function rgb(value: string): RGB {
 type Subject = Design['subject'];
 type Background = Design['background'];
 
-export function ColorPanel({ subject, change }: { subject: Subject; change: (patch: Partial<Subject>) => void }) {
+export function ColorPanel({ design, assets, change }: {
+  design: Design; assets: PortraitAssets; change: (patch: Partial<Subject>) => void;
+}) {
+  const { subject } = design;
   const color = subject.color ?? neutralColor;
   const film = subject.film ?? neutralFilm;
   const detail = subject.detail ?? neutralDetail;
   const controls = Object.keys(neutralColor) as (keyof typeof neutralColor)[];
   return <>
-    <PhotoFilterSelect label="Portrait filter" value={subject.filter} change={filter => change({ filter })} />
+    <FilterGallery design={design} assets={assets} layer="portrait" change={filter => change({ filter })} />
+    <h2>Duotone <button className="plain" onClick={() => change({
+      duotone: { ...subject.duotone, strength: subject.duotone.strength ? 0 : 1 },
+    })}>{subject.duotone.strength ? 'Use natural colors' : 'Apply duotone'}</button></h2>
+    <Color label="Duotone shadow" value={hex(subject.duotone.dark)}
+      change={dark => change({ duotone: { ...subject.duotone, dark: rgb(dark) } })} />
+    <Color label="Duotone highlight" value={hex(subject.duotone.light)}
+      change={light => change({ duotone: { ...subject.duotone, light: rgb(light) } })} />
+    <Range label="Duotone strength" value={subject.duotone.strength} min={0} max={1}
+      onChange={strength => change({ duotone: { ...subject.duotone, strength } })} />
+    <h2>Adjustments <button className="plain" onClick={() => change({ color: neutralColor })}><Icon name="reset" size={15} />Reset</button></h2>
     {controls.map(key => <Range key={key} label={key[0].toUpperCase() + key.slice(1)} value={color[key]}
       min={key === 'grayscale' || key === 'sepia' ? 0 : key === 'exposure' ? -2 : -1}
       max={key === 'exposure' ? 2 : 1} onChange={value => change({ color: { ...color, [key]: value } })} />)}
+    <h2>Film and detail <button className="plain" onClick={() => change({ film: neutralFilm, detail: neutralDetail })}><Icon name="reset" size={15} />Reset</button></h2>
     {(Object.keys(neutralFilm) as (keyof typeof neutralFilm)[]).map(key =>
       <Range key={key} label={key[0].toUpperCase() + key.slice(1)} value={film[key]} min={0} max={1}
         onChange={value => change({ film: { ...film, [key]: value } })} />)}
@@ -54,12 +88,6 @@ export function ColorPanel({ subject, change }: { subject: Subject; change: (pat
       onChange={blur => change({ detail: { ...detail, blur } })} />
     <Range label="Sharpness" value={detail.sharpness} min={0} max={1}
       onChange={sharpness => change({ detail: { ...detail, sharpness } })} />
-    <Color label="Duotone shadow" value={hex(subject.duotone.dark)}
-      change={dark => change({ duotone: { ...subject.duotone, dark: rgb(dark) } })} />
-    <Color label="Duotone highlight" value={hex(subject.duotone.light)}
-      change={light => change({ duotone: { ...subject.duotone, light: rgb(light) } })} />
-    <Range label="Duotone strength" value={subject.duotone.strength} min={0} max={1}
-      onChange={strength => change({ duotone: { ...subject.duotone, strength } })} />
   </>;
 }
 
@@ -70,10 +98,12 @@ export function EffectsPanel({ subject, change }: { subject: Subject; change: (p
   const offset = subject.offset ?? defaultOffset;
   const outerOutline = subject.outerOutline ?? defaultOuterOutline;
   return <>
+    <h2>Outline</h2>
     <Color label="Outline color" value={outline.color} change={color => change({ outline: { ...outline, color } })} />
     <Range label="Outline width" value={outline.width} min={0} max={.06} step={.001} onChange={width => change({ outline: { ...outline, width } })} />
     <Range label="Outline opacity" value={outline.opacity} min={0} max={1} onChange={opacity => change({ outline: { ...outline, opacity } })} />
     <Range label="Outline softness" value={outline.softness} min={0} max={.033} step={.001} onChange={softness => change({ outline: { ...outline, softness } })} />
+    <h2>Shadow</h2>
     <Color label="Shadow color" value={shadow.color} change={color => change({ shadow: { ...shadow, color } })} />
     <Range label="Shadow opacity" value={shadow.opacity} min={0} max={1} onChange={opacity => change({ shadow: { ...shadow, opacity } })} />
     <Range label="Shadow X offset" value={shadow.x} min={-.16} max={.16} step={.001} onChange={x => change({ shadow: { ...shadow, x } })} />
@@ -99,8 +129,8 @@ export function EffectsPanel({ subject, change }: { subject: Subject; change: (p
   </>;
 }
 
-export function ShapePanel({ design, change, choosePhoto }: {
-  design: Design; change: (edit: (current: Design) => Design) => void; choosePhoto: () => void;
+export function ShapePanel({ design, assets, change, choosePhoto }: {
+  design: Design; assets: PortraitAssets; change: (edit: (current: Design) => Design) => void; choosePhoto: () => void;
 }) {
   const { background, canvasFill } = design;
   const { fill } = background;
@@ -111,15 +141,10 @@ export function ShapePanel({ design, change, choosePhoto }: {
       const shape = event.target.value as Background['shape'];
       update(shape === 'path' ? { shape, path: background.path ?? defaultPath } : { shape });
     }}>
-      {['circle', 'ellipse', 'rectangle', 'rounded', 'arch', 'canvas', 'path'].map(shape => <option key={shape}>{shape}</option>)}
+      {['circle', 'ellipse', 'rectangle', 'rounded', 'arch', 'canvas', 'path'].map(shape => <option key={shape} value={shape}>{shape[0].toUpperCase() + shape.slice(1)}</option>)}
     </select></label>
     {background.shape === 'path' && <CustomPath key={background.path}
       initial={background.path ?? defaultPath} apply={path => update({ path })} />}
-    <Range label="Shape X" value={background.x} min={-.5} max={1.5} onChange={x => update({ x })} />
-    <Range label="Shape Y" value={background.y} min={-.5} max={1.5} onChange={y => update({ y })} />
-    <Range label="Shape width" value={background.width} min={.05} max={2} onChange={width => update({ width })} />
-    {background.shape !== 'circle' && <Range label="Shape height" value={background.height} min={.05} max={2} onChange={height => update({ height })} />}
-    <Range label="Shape rotation" value={background.rotation} min={-180} max={180} step={1} onChange={rotation => update({ rotation })} />
     <label>Fill <select value={fill.type} onChange={event => {
       const colors = gradient?.stops ?? [{ position: 0, color: '#ffb54e' }, { position: 1, color: '#df93b8' }];
       switch (event.target.value) {
@@ -152,9 +177,10 @@ export function ShapePanel({ design, change, choosePhoto }: {
         update({ fill: { ...fill, blend: event.target.value as TextureBlend } });
       }}>{textureBlends.map(blend => <option key={blend}>{blend}</option>)}</select></label>
     </>}
-    <button onClick={choosePhoto}>Choose background photo</button>
-    {fill.type === 'photo' && <>
-      <PhotoFilterSelect label="Background photo filter" value={fill.filter} change={filter => update({ fill: { ...fill, filter } })} />
+    <button data-background-drop title="Click or drop a background photo here" onClick={choosePhoto}><Icon name="Photo" size={17} />Choose background photo</button>
+    {fill.type === 'photo' && !assets.backgroundPhoto && <p>Choose a photo to fill the shape.</p>}
+    {fill.type === 'photo' && assets.backgroundPhoto && <>
+      <FilterGallery design={design} assets={assets} layer="background" change={filter => update({ fill: { ...fill, filter } })} />
       <Range label="Photo fill X" value={fill.x} min={-1} max={1} onChange={x => update({ fill: { ...fill, x } })} />
       <Range label="Photo fill Y" value={fill.y} min={-1} max={1} onChange={y => update({ fill: { ...fill, y } })} />
       <Range label="Photo fill scale" value={fill.scale} min={1} max={4} onChange={scale => update({ fill: { ...fill, scale } })} />
@@ -168,6 +194,8 @@ export function ShapePanel({ design, change, choosePhoto }: {
       <Range label="Gradient radius" value={fill.radius} min={.01} max={2} onChange={radius => update({ fill: { ...fill, radius } })} />
     </>}
     {gradient && <>
+      <div className="gradient" style={{ background: 'linear-gradient(to right, ' +
+        [...gradient.stops].sort((a, b) => a.position - b.position).map(stop => stop.color + ' ' + stop.position * 100 + '%').join(', ') + ')' }} />
       {gradient.stops.map((stop, index) => <fieldset key={index}>
         <legend>Stop {index + 1}</legend>
         <Color label="Color" value={stop.color} change={color => update({
@@ -176,12 +204,27 @@ export function ShapePanel({ design, change, choosePhoto }: {
         <Range label="Position" value={stop.position} min={0} max={1} onChange={position => update({
           fill: { ...gradient, stops: gradient.stops.map((value, i) => i === index ? { ...value, position } : value) },
         })} />
-        <button disabled={gradient.stops.length <= 2} onClick={() => update({
+        {gradient.stops.length > 2 && <button onClick={() => update({
           fill: { ...gradient, stops: gradient.stops.filter((_, i) => i !== index) },
-        })}>Remove stop</button>
+        })}>Remove stop</button>}
       </fieldset>)}
       <button disabled={gradient.stops.length >= 128} onClick={() => update({ fill: { ...gradient, stops: [...gradient.stops, { position: .5, color: '#ffffff' }] } })}>Add stop</button>
     </>}
+    {background.shape !== 'canvas' && <>
+      <h2>Shape position</h2>
+      <Range label="Shape X" value={background.x} min={-.5} max={1.5} onChange={x => update({ x })} />
+      <Range label="Shape Y" value={background.y} min={-.5} max={1.5} onChange={y => update({ y })} />
+      <Range label="Shape width" value={background.width} min={.05} max={2} onChange={width => update({ width })} />
+      {background.shape !== 'circle' && <Range label="Shape height" value={background.height} min={.05} max={2} onChange={height => update({ height })} />}
+      <Range label="Shape rotation" value={background.rotation} min={-180} max={180} step={1} onChange={rotation => update({ rotation })} />
+    </>}
+    <h2>Canvas</h2>
+    <div className="row">
+      {Object.entries({ '1:1': 1, '4:5': .8, '9:16': 9 / 16, '16:9': 16 / 9 }).map(([label, ratio]) => {
+        return <button key={label} aria-pressed={design.aspectRatio === ratio}
+          onClick={() => change(value => ({ ...value, aspectRatio: ratio }))}>{label}</button>;
+      })}
+    </div>
     <Range label="Aspect ratio" value={design.aspectRatio} min={.25} max={4} step={.01}
       onChange={aspectRatio => change(value => ({ ...value, aspectRatio }))} />
     <label><input type="checkbox" checked={!canvasFill} onChange={event => {

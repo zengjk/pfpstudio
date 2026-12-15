@@ -171,14 +171,15 @@ async function restorePortrait(project: SavedProject): Promise<PortraitAssets | 
 }
 
 
-export async function restoreAssets(project: SavedProject, fallback: PortraitAssets): Promise<PortraitAssets> {
+export async function restoreAssets(project: SavedProject, fallback: () => PortraitAssets): Promise<PortraitAssets> {
   const portrait = await restorePortrait(project);
   let backgroundPhoto: BackgroundPhoto | undefined;
   try {
     if (project.background) {
       backgroundPhoto = { original: project.background, image: await decodeImage(project.background) };
     }
-    return backgroundPhoto ? { ...(portrait ?? fallback), backgroundPhoto } : portrait ?? fallback;
+    const assets = portrait ?? fallback();
+    return backgroundPhoto ? { ...assets, backgroundPhoto } : assets;
   } catch (error) {
     if (portrait?.source instanceof ImageBitmap) portrait.source.close();
     throw error;

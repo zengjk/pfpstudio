@@ -143,6 +143,7 @@ function backgroundPaint(ctx: CanvasRenderingContext2D, background: Design['back
 }
 
 const softenedPhotos = new WeakMap<ImageBitmap, HTMLCanvasElement>();
+const filteredPhotos = new WeakMap<ImageBitmap, { key: string; canvas: HTMLCanvasElement }>();
 
 function samplePhoto(image: ImageBitmap, width: number, height: number, radius: number) {
   const size = blurSampleSize(width, height, radius);
@@ -155,6 +156,36 @@ function samplePhoto(image: ImageBitmap, width: number, height: number, radius: 
   return target.canvas;
 }
 
+function paintPhoto(ctx: CanvasRenderingContext2D, background: Design['background'], image: ImageBitmap, preview: boolean) {
+  const { width, height } = ctx.canvas;
+  const { fill } = background;
+  if (fill.type !== 'photo') return;
+  const layout = photoFillLayout(background, width, height, image.width, image.height);
+  // Moving the portrait does not change the background's filtered pixels.
+  const key = preview && fill.filter ? JSON.stringify([width, height, layout, fill.filter]) : undefined;
+  const cached = key && filteredPhotos.get(image);
+  if (cached && cached.key === key) {
+    ctx.drawImage(cached.canvas, 0, 0);
+    return;
+  }
+  const photoLayer = fill.filter ? layer(width, height) : ctx;
+  photoLayer.translate(layout.centerX, layout.centerY);
+  photoLayer.rotate(layout.rotation);
+  let photo: CanvasImageSource = image;
+  if (layout.blur) {
+    if (typeof photoLayer.filter === 'string') photoLayer.filter = `blur(${layout.blur}px)`;
+    else photo = samplePhoto(image, layout.width, layout.height, layout.blur);
+  }
+  photoLayer.drawImage(photo, layout.x, layout.y, layout.width, layout.height);
+  if (fill.filter) {
+    const pixels = photoLayer.getImageData(0, 0, width, height);
+    applyPhotoFilter(pixels.data, fill.filter);
+    photoLayer.putImageData(pixels, 0, 0);
+    if (key) filteredPhotos.set(image, { key, canvas: photoLayer.canvas });
+    ctx.drawImage(photoLayer.canvas, 0, 0);
+  }
+}
+
 interface PortraitCache {
   assets: PortraitAssets;
   geometry: string;
@@ -163,6 +194,7 @@ interface PortraitCache {
   color?: string;
   distances?: Float32Array;
   outlines?: Map<number, ImageData>;
+  effects?: { key: string; canvas: HTMLCanvasElement };
 }
 
 const portraits = new WeakMap<HTMLCanvasElement, PortraitCache>();
@@ -251,78 +283,43 @@ function renderPortrait(assets: PortraitAssets, subject: Design['subject'], widt
   return cache;
 }
 
-export function render(design: Design, assets: PortraitAssets, size: number, target?: HTMLCanvasElement) {
-  const { width, height } = renderDimensions(size, design.aspectRatio);
-  const output = target ?? layer(width, height).canvas;
-  output.width = width;
-  output.height = height;
-  const ctx = output.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D is unavailable.');
-
-  if (design.canvasFill) {
-    ctx.fillStyle = design.canvasFill;
-    ctx.fillRect(0, 0, width, height);
-  }
-  const path = shapePath(design.background, width, height);
-  ctx.fillStyle = backgroundPaint(ctx, design.background);
-  if (design.background.fill.type === 'solid') ctx.globalAlpha = design.background.fill.opacity ?? 1;
-  ctx.fill(path);
-  ctx.globalAlpha = 1;
-  const fill = design.background.fill;
-  if (fill.type === 'photo' && assets.backgroundPhoto) {
-    const { image } = assets.backgroundPhoto;
-    const layout = photoFillLayout(design.background, width, height, image.width, image.height);
-    ctx.save();
-    ctx.clip(path);
-    const photoLayer = fill.filter ? layer(width, height) : ctx;
-    photoLayer.translate(layout.centerX, layout.centerY);
-    photoLayer.rotate(layout.rotation);
-    let photo: CanvasImageSource = image;
-    if (layout.blur) {
-      if (typeof photoLayer.filter === 'string') photoLayer.filter = `blur(${layout.blur}px)`;
-      else photo = samplePhoto(image, layout.width, layout.height, layout.blur);
-    }
-    photoLayer.drawImage(photo, layout.x, layout.y, layout.width, layout.height);
-    if (fill.filter) {
-      const pixels = photoLayer.getImageData(0, 0, width, height);
-      applyPhotoFilter(pixels.data, fill.filter);
-      photoLayer.putImageData(pixels, 0, 0);
-      ctx.drawImage(photoLayer.canvas, 0, 0);
-    }
-    ctx.restore();
-  }
-
-  const subject = design.subject;
-  const unit = Math.min(width, height);
-  const portraitLayer = renderPortrait(assets, subject, width, height, target);
-  const { portrait, pixels } = portraitLayer;
-
-  const composite = layer(width, height);
+function paintEffects(
+  composite: CanvasRenderingContext2D, portraitLayer: PortraitCache, subject: Design['subject'], reuse: boolean,
+) {
   const shadow = subject.shadow ?? defaultShadow;
   const glow = subject.glow ?? defaultGlow;
   const offset = subject.offset ?? defaultOffset;
-  let tintLayer: CanvasRenderingContext2D | undefined;
+  const key = JSON.stringify([shadow, glow, offset, subject.outerOutline, subject.outline]);
+  if (portraitLayer.effects?.key === key) {
+    composite.drawImage(portraitLayer.effects.canvas, 0, 0);
+    return;
+  }
+  const { pixels } = portraitLayer;
+  const { width, height } = pixels;
+  const unit = Math.min(width, height);
+  // Avoid retaining extra layers for one-shot exports or transforms in motion.
+  const effects = reuse ? layer(width, height) : composite;
+  let scratch: CanvasRenderingContext2D | undefined;
   for (const effect of [{ ...glow, x: 0, y: 0 }, shadow, { ...offset, blur: 0 }]) {
     if (effect.opacity <= 0) continue;
-    tintLayer ??= layer(width, height);
-    const tinted = tintLayer.createImageData(width, height);
+    scratch ??= layer(width, height);
+    const tinted = scratch.createImageData(width, height);
     for (let index = 3; index < tinted.data.length; index += 4) tinted.data[index] = pixels.data[index];
     tintAlpha(tinted.data, effect.color);
-    tintLayer.putImageData(tinted, 0, 0);
-    composite.globalAlpha = effect.opacity;
-    drawMatte(composite, tintLayer.canvas, effect.x * unit, effect.y * unit, effect.blur * unit, effect.color);
+    scratch.putImageData(tinted, 0, 0);
+    effects.globalAlpha = effect.opacity;
+    drawMatte(effects, scratch.canvas, effect.x * unit, effect.y * unit, effect.blur * unit, effect.color);
   }
 
-  let strokeLayer: CanvasRenderingContext2D | undefined;
   for (const outline of [subject.outerOutline ?? defaultOuterOutline, subject.outline]) {
     if (outline.width <= 0 || outline.opacity <= 0) continue;
-    strokeLayer ??= layer(width, height);
+    scratch ??= layer(width, height);
     let alpha = portraitLayer.outlines?.get(outline.width);
     if (!alpha) {
-      alpha = strokeLayer.createImageData(width, height);
+      alpha = scratch.createImageData(width, height);
       portraitLayer.distances ??= silhouetteDistances(pixels);
       paintOutline(alpha.data, pixels, portraitLayer.distances, outline.width * unit);
-      if (target) {
+      if (reuse) {
         portraitLayer.outlines ??= new Map();
         if (portraitLayer.outlines.size >= 2) {
           const oldest = portraitLayer.outlines.keys().next().value;
@@ -335,10 +332,49 @@ export function render(design: Design, assets: PortraitAssets, size: number, tar
       tintAlpha(alpha.data, outline.color);
       outlineColors.set(alpha, outline.color);
     }
-    strokeLayer.putImageData(alpha, 0, 0);
-    composite.globalAlpha = outline.opacity;
-    drawMatte(composite, strokeLayer.canvas, 0, 0, outline.softness * unit, outline.color);
+    scratch.putImageData(alpha, 0, 0);
+    effects.globalAlpha = outline.opacity;
+    drawMatte(effects, scratch.canvas, 0, 0, outline.softness * unit, outline.color);
   }
+
+  if (reuse) {
+    portraitLayer.effects = { key, canvas: effects.canvas };
+    composite.drawImage(effects.canvas, 0, 0);
+  }
+}
+
+export function render(design: Design, assets: PortraitAssets, size: number, target?: HTMLCanvasElement) {
+  const { width, height } = renderDimensions(size, design.aspectRatio);
+  const output = target ?? layer(width, height).canvas;
+  if (output.width !== width) output.width = width;
+  if (output.height !== height) output.height = height;
+  const ctx = output.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D is unavailable.');
+  if (target && !design.canvasFill) ctx.clearRect(0, 0, width, height);
+
+  if (design.canvasFill) {
+    ctx.fillStyle = design.canvasFill;
+    ctx.fillRect(0, 0, width, height);
+  }
+  const path = shapePath(design.background, width, height);
+  ctx.fillStyle = backgroundPaint(ctx, design.background);
+  if (design.background.fill.type === 'solid') ctx.globalAlpha = design.background.fill.opacity ?? 1;
+  ctx.fill(path);
+  ctx.globalAlpha = 1;
+  if (design.background.fill.type === 'photo' && assets.backgroundPhoto) {
+    ctx.save();
+    ctx.clip(path);
+    paintPhoto(ctx, design.background, assets.backgroundPhoto.image, !!target);
+    ctx.restore();
+  }
+
+  const subject = design.subject;
+  const previous = target && portraits.get(target);
+  const portraitLayer = renderPortrait(assets, subject, width, height, target);
+  const { portrait } = portraitLayer;
+
+  const composite = layer(width, height);
+  paintEffects(composite, portraitLayer, subject, previous === portraitLayer);
   composite.globalAlpha = 1;
   composite.drawImage(portrait.canvas, 0, 0);
 

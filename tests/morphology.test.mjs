@@ -36,3 +36,26 @@ test('fallback blur spreads alpha symmetrically even to transparent pixels', () 
     }
   }
 });
+
+test('fallback blur preserves RGB and uses transparent borders on non-square masks', () => {
+  const width = 7;
+  const height = 3;
+  const source = Uint8ClampedArray.from({ length: width * height * 4 }, (_, i) => i * 67 % 256);
+  for (const radius of [1, 4, 8]) {
+    const expected = source.slice();
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        let sum = 0;
+        for (let v = Math.max(0, y - radius); v <= Math.min(height - 1, y + radius); v++) {
+          for (let u = Math.max(0, x - radius); u <= Math.min(width - 1, x + radius); u++) {
+            sum += source[(v * width + u) * 4 + 3];
+          }
+        }
+        expected[(y * width + x) * 4 + 3] = sum / (2 * radius + 1) ** 2;
+      }
+    }
+    const blurred = source.slice();
+    blurAlpha(blurred, width, height, radius);
+    assert.deepEqual(blurred, expected);
+  }
+});

@@ -1,6 +1,16 @@
 # PFP Studio
 
-PFP Studio edits profile pictures in the browser. The source image stays in browser memory during editing.
+PFP Studio edits profile pictures in the browser. Photos are processed on your device.
+
+## Editing a portrait
+
+- **Photo** lets you upload, drop or paste an image. Drag it to move, pinch with two fingers to scale and rotate, or focus the canvas and use the arrow keys. Hold Shift for larger nudges. You can also type exact values next to the sliders.
+- **Cutout** shows the original, foreground and alpha mask. Use Erase and Restore to refine the mask. Transparent images skip the automatic cutout.
+- **Shape** controls both the backdrop and the canvas proportions. Drop an image on **Choose background photo** to fill the shape and preview filters. Choose the Canvas shape for a full-bleed photo.
+- **Color** applies a separate filter to the portrait. Choose **Use natural colors** to turn off the template’s duotone treatment.
+- **Export** downloads the design as PNG or JPEG. **Download cutout PNG** exports just the masked source photo with its original proportions at the chosen longest edge. Circle preview only changes the editor view.
+
+The built-in studio portrait is an AI-generated sample. The illustration remains available under **Photo → Try a sample**. The editor saves the current project, including imported photos, in the browser’s local storage when available.
 
 ## Local development
 

@@ -225,6 +225,8 @@ test('scrolling the inspector keeps the canvas and tools in view on a phone', as
 test('Sunset Pop matches the illustrated reference within antialiasing tolerance', async ({ page }, info) => {
   const png = await readFile(new URL('../fixtures/sunset-pop-reference.png', import.meta.url));
   await page.goto('/');
+  await page.getByText('Try a sample').click();
+  await page.getByRole('button', { name: 'Illustration' }).click();
   const canvas = page.locator('canvas[aria-label="Portrait preview"]');
   await expect(canvas).toHaveAttribute('width', '512');
   const difference = await canvas.evaluate(async (actual: HTMLCanvasElement, fixture) => {
@@ -258,6 +260,9 @@ test('Sunset Pop matches the illustrated reference within antialiasing tolerance
 
 test('empty manual mask supports restoring and undoing a brush stroke without the model', async ({ page }) => {
   await page.goto('/');
+  // The illustration is opaque under its editable matte, including at the brush center.
+  await page.getByText('Try a sample').click();
+  await page.getByRole('button', { name: 'Illustration' }).click();
   await page.getByRole('navigation', { name: 'Editor tools' }).getByRole('button', { name: 'Cutout' }).click();
   await page.getByLabel('Base mask').selectOption('empty');
   await page.getByRole('button', { name: 'Restore', exact: true }).click();
@@ -424,9 +429,89 @@ test('a background photo is rendered, saved separately and restored', async ({ p
   const preview = page.locator('canvas[aria-label="Portrait preview"]');
   const color = () => preview.evaluate((element: HTMLCanvasElement) =>
     [...element.getContext('2d')!.getImageData(64, 64, 1, 1).data]);
-  await expect.poll(color).toEqual([23, 23, 21, 255]);
+  await expect.poll(color).toEqual([101, 69, 233, 255]);
   await expect(page.getByText('Saved on this device')).toBeVisible();
   await page.reload();
   await expect(preview).toHaveAttribute('width', '512');
-  await expect.poll(color).toEqual([23, 23, 21, 255]);
+  await expect.poll(color).toEqual([101, 69, 233, 255]);
+});
+
+test('precise framing, keyboard nudges and preview modes preserve undo history', async ({ page }) => {
+  await page.goto('/');
+  const preview = page.getByLabel('Portrait preview', { exact: true });
+  const scale = page.getByRole('slider', { name: 'Scale', exact: true });
+  const field = page.getByRole('spinbutton', { name: 'Scale value' });
+  await field.fill('1.25');
+  await field.press('Enter');
+  await expect(scale).toHaveValue('1.25');
+  await preview.press('ArrowRight');
+  await expect(page.getByLabel('Horizontal position', { exact: true })).toHaveValue('0.51');
+
+  const original = page.getByRole('button', { name: 'Original', exact: true });
+  await original.click();
+  await expect(original).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Reset framing' }).click();
+  await expect(original).toHaveAttribute('aria-pressed', 'false');
+  await expect(scale).toHaveValue('1');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(scale).toHaveValue('1.25');
+  await expect(page.getByLabel('Horizontal position', { exact: true })).toHaveValue('0.51');
+});
+
+test('portrait and background filter choices survive a reload independently', async ({ page }) => {
+  await page.goto('/');
+  const nav = page.getByRole('navigation');
+  const warm = page.getByRole('button', { name: 'Warm', exact: true });
+  const cool = page.getByRole('button', { name: 'Cool', exact: true });
+  await nav.getByText('Shape').click();
+  await page.locator('[data-background-photo]').setInputFiles(new URL('../../public/icon-192.png', import.meta.url).pathname);
+  await cool.click();
+  await nav.getByText('Color').click();
+  await page.getByRole('button', { name: 'Use natural colors' }).click();
+  await warm.click();
+  await expect(page.getByText('Saved on this device')).toBeVisible();
+  await page.reload();
+  await nav.getByText('Color').click();
+  await expect(warm).toHaveAttribute('aria-pressed', 'true');
+  await expect(cool).toHaveAttribute('aria-pressed', 'false');
+  await nav.getByText('Shape').click();
+  await expect(cool).toHaveAttribute('aria-pressed', 'true');
+  await expect(warm).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('cutout PNG uses the refined mask and original colors and proportions', async ({ page }) => {
+  await page.goto('/');
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 64;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#2878a0';
+    context.fillRect(8, 0, 112, 64);
+    return canvas.toDataURL().split(',')[1];
+  });
+  await page.locator('[data-portrait-photo]').setInputFiles({
+    name: 'wide.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64'),
+  });
+  const nav = page.getByRole('navigation');
+  await nav.getByText('Cutout').click();
+  await page.getByRole('button', { name: 'Erase', exact: true }).click();
+  await page.getByLabel('Portrait preview', { exact: true }).click();
+  await nav.getByText('Export').click();
+  await page.getByLabel('Longest edge').selectOption('512');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download cutout PNG' }).click();
+  const png = await readFile((await (await download).path())!);
+  const result = await page.evaluate(async encoded => {
+    const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixel = (x: number) => [...context.getImageData(x, 128, 1, 1).data];
+    return [image.width, image.height, pixel(0)[3], pixel(128), pixel(256)[3]];
+  }, png.toString('base64'));
+  expect(result).toEqual([512, 256, 0, [40, 120, 160, 255], 0]);
 });

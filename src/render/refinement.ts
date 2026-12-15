@@ -27,8 +27,9 @@ export interface Refinement {
 export const emptyRefinement: Refinement = { strokes: [], feather: 0, contraction: 0 };
 
 const committedMattes = new WeakMap<PortraitAssets, { base: BaseMatte; selection?: Point; strokes: readonly Stroke[]; canvas: HTMLCanvasElement }>();
+const drafts = new WeakMap<HTMLCanvasElement, { stroke: Stroke; working: CanvasRenderingContext2D }>();
 
-function paintStroke(matte: CanvasRenderingContext2D, stroke: Stroke) {
+function paintStroke(matte: CanvasRenderingContext2D, stroke: Stroke, start = 0) {
   const { width, height } = matte.canvas;
   const unit = Math.min(width, height);
   matte.globalCompositeOperation = stroke.mode === 'erase' ? 'destination-out' : 'source-over';
@@ -48,7 +49,8 @@ function paintStroke(matte: CanvasRenderingContext2D, stroke: Stroke) {
     matte.arc(px, py, radius, 0, Math.PI * 2);
     matte.fill();
   };
-  for (const [index, point] of stroke.points.entries()) {
+  for (let index = start; index < stroke.points.length; index++) {
+    const point = stroke.points[index];
     const previous = stroke.points[index - 1];
     if (previous) {
       const dx = point.x - previous.x;
@@ -63,12 +65,42 @@ function paintStroke(matte: CanvasRenderingContext2D, stroke: Stroke) {
   matte.globalCompositeOperation = 'source-over';
 }
 
+function continuesStroke(previous: Stroke, next: Stroke) {
+  return previous.mode === next.mode && previous.radius === next.radius && previous.softness === next.softness &&
+    previous.points.length <= next.points.length && previous.points.every((point, i) => next.points[i] === point);
+}
+
+// Keep one live layer separate from the committed mask. Interpolate from the
+// last endpoint without repainting it, which would change soft brush coverage.
+function paintDraft(committed: HTMLCanvasElement, stroke: Stroke) {
+  const cached = drafts.get(committed);
+  if (cached && continuesStroke(cached.stroke, stroke)) {
+    paintStroke(cached.working, stroke, cached.stroke.points.length);
+    cached.stroke = stroke;
+    return cached.working.canvas;
+  }
+  const working = layer(committed.width, committed.height);
+  working.drawImage(committed, 0, 0);
+  paintStroke(working, stroke);
+  drafts.set(committed, { stroke, working });
+  return working.canvas;
+}
+
 function committedMatte(assets: PortraitAssets, base: BaseMatte, selection: Point | undefined, strokes: readonly Stroke[], width: number, height: number) {
   const cached = committedMattes.get(assets);
   const sameBase = cached?.base === base && cached?.selection === selection ? cached : undefined;
   if (sameBase?.strokes === strokes) return sameBase.canvas;
   const extendsCache = sameBase && sameBase.strokes.length <= strokes.length &&
     sameBase.strokes.every((stroke, index) => strokes[index] === stroke);
+  if (extendsCache && strokes.length === sameBase.strokes.length + 1) {
+    const pending = drafts.get(sameBase.canvas);
+    if (pending && pending.stroke === strokes.at(-1)) {
+      drafts.delete(sameBase.canvas);
+      const canvas = pending.working.canvas;
+      committedMattes.set(assets, { base, selection, strokes, canvas });
+      return canvas;
+    }
+  }
   const matte = layer(width, height);
   if (extendsCache) {
     matte.drawImage(sameBase.canvas, 0, 0);
@@ -95,12 +127,8 @@ export function refinedAssets(assets: PortraitAssets, refinement: Refinement, dr
   const height = Math.max(1, Math.round(assets.height * scale));
   const unit = Math.min(width, height);
   let painted = committedMatte(assets, base, refinement.selection, refinement.strokes, width, height);
-  if (draft) {
-    const working = layer(width, height);
-    working.drawImage(painted, 0, 0);
-    paintStroke(working, draft);
-    painted = working.canvas;
-  }
+  if (draft) painted = paintDraft(painted, draft);
+  else drafts.delete(painted);
   if (!refinement.feather && !refinement.contraction) return { ...assets, matte: painted };
   const edges = layer(width, height);
   drawMatte(edges, painted, 0, 0, refinement.feather * unit, '#ffffff');

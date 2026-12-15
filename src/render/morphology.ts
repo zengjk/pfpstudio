@@ -43,13 +43,19 @@ export function blurAlpha(data: Uint8ClampedArray, width: number, height: number
       if (x + radius + 1 < width) sum += data[(row + x + radius + 1) * 4 + 3];
     }
   }
-  for (let x = 0; x < width; x++) {
-    let sum = 0;
-    for (let y = 0; y <= Math.min(radius, height - 1); y++) sum += horizontal[y * width + x];
-    for (let y = 0; y < height; y++) {
-      data[(y * width + x) * 4 + 3] = sum / diameter;
-      if (y >= radius) sum -= horizontal[(y - radius) * width + x];
-      if (y + radius + 1 < height) sum += horizontal[(y + radius + 1) * width + x];
+  // Update all vertical windows together so each image row is read contiguously.
+  const sums = new Float64Array(width);
+  for (let y = 0; y <= Math.min(radius, height - 1); y++) {
+    for (let x = 0; x < width; x++) sums[x] += horizontal[y * width + x];
+  }
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    const remove = row - radius * width;
+    const add = row + (radius + 1) * width;
+    for (let x = 0; x < width; x++) {
+      data[(row + x) * 4 + 3] = sums[x] / diameter;
+      if (remove >= 0) sums[x] -= horizontal[remove + x];
+      if (add < horizontal.length) sums[x] += horizontal[add + x];
     }
   }
 }
